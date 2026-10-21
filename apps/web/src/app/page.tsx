@@ -1,3 +1,5 @@
+"use client";
+
 type CardTag = { label: string; cls: string };
 
 import { Icons } from "@flow/ui/icons";
@@ -88,6 +90,12 @@ export default function Home() {
 
           <div className="flex items-center gap-[26px]">
             <a href="#" className="text-[14.5px] font-medium text-[#cfd2dc] hover:text-white transition-colors duration-150">Log in</a>
+            <button className="inline-flex items-center gap-2 font-semibold text-[14.5px] px-5 py-[11px] rounded-[10px] border-none cursor-pointer bg-gradient-to-br from-[#5b76ff] to-[#3f56e8] text-white shadow-[0_6px_20px_rgba(63,90,255,0.35)] hover:-translate-y-px hover:shadow-[0_8px_24px_rgba(63,90,255,0.5)] transition-all duration-150" onClick={() => { window.location.href = "/register"; }}>
+              Start for free
+              <svg viewBox="0 0 24 24" fill="none" className="w-[15px] h-[15px]">
+                <path d="M5 12h14M13 6l6 6-6 6" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
           </div>
         </nav>
 
