@@ -1,5 +1,3 @@
-"use client";
-
 type CardTag = { label: string; cls: string };
 
 import { Icons } from "@flow/ui/icons";
@@ -90,12 +88,6 @@ export default function Home() {
 
           <div className="flex items-center gap-[26px]">
             <a href="#" className="text-[14.5px] font-medium text-[#cfd2dc] hover:text-white transition-colors duration-150">Log in</a>
-            <button className="inline-flex items-center gap-2 font-semibold text-[14.5px] px-5 py-[11px] rounded-[10px] border-none cursor-pointer bg-gradient-to-br from-[#5b76ff] to-[#3f56e8] text-white shadow-[0_6px_20px_rgba(63,90,255,0.35)] hover:-translate-y-px hover:shadow-[0_8px_24px_rgba(63,90,255,0.5)] transition-all duration-150">
-              Start for free
-              <svg viewBox="0 0 24 24" fill="none" className="w-[15px] h-[15px]">
-                <path d="M5 12h14M13 6l6 6-6 6" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
           </div>
         </nav>
 
@@ -114,25 +106,9 @@ export default function Home() {
               Organize work.<br />Ship products <span className="bg-gradient-to-r from-[#7f97ff] to-primary bg-clip-text text-transparent">faster.</span>
             </h1>
 
-            <p className="text-[16.5px] leading-[1.65] text-muted max-w-[440px] mb-[34px]">
+            <p className="text-[16.5px] leading-[1.65] text-muted max-w-[440px] mb-[56px]">
               FlowBoard combines project management, real-time collaboration and smart automation into a beautiful Kanban platform for modern teams.
             </p>
-
-            <div className="flex gap-[14px] mb-[56px]">
-              <button className="inline-flex items-center gap-2 font-semibold text-[14.5px] px-5 py-[11px] rounded-[10px] border-none cursor-pointer bg-gradient-to-br from-[#5b76ff] to-[#3f56e8] text-white shadow-[0_6px_20px_rgba(63,90,255,0.35)] hover:-translate-y-px hover:shadow-[0_8px_24px_rgba(63,90,255,0.5)] transition-all duration-150" onClick={() => { window.location.href = "/register"; }}>
-                Start for free
-                <svg viewBox="0 0 24 24" fill="none" className="w-[15px] h-[15px]">
-                  <path d="M5 12h14M13 6l6 6-6 6" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </button>
-              <button className="inline-flex items-center gap-2 font-semibold text-[14.5px] px-5 py-[11px] rounded-[10px] cursor-pointer bg-white/[0.03] text-foreground border border-line hover:bg-white/[0.06] transition-all duration-150" onClick={() => { window.location.href = "/live-demo"; }}>
-                Live Demo
-                <svg viewBox="0 0 24 24" fill="none" className="w-[14px] h-[14px]">
-                  <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.6" />
-                  <path d="M10 9l5 3-5 3V9z" fill="currentColor" />
-                </svg>
-              </button>
-            </div>
 
             <div className="flex gap-[34px] max-lg:flex-col max-lg:gap-6">
               <div className="max-w-[165px]">
@@ -363,20 +339,10 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="py-[18px] relative z-[2]">
-          <div className="max-w-[720px] mx-auto p-[14px] rounded-[14px] border border-line bg-panel-2 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-            <div>
-              <h2 className="text-[14.5px] font-bold tracking-tight text-foreground">Ready to organize work?</h2>
-              <p className="text-[13px] leading-[1.5] text-muted-foreground mt-1">FlowBoard combines project management, real-time collaboration and smart automation into one Kanban board.</p>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <button className="inline-flex items-center gap-2 font-semibold text-[14.5px] px-5 py-[11px] rounded-[10px] border-none cursor-pointer bg-gradient-to-br from-[#5b76ff] to-[#3f56e8] text-white shadow-[0_6px_20px_rgba(63,90,255,0.35)] hover:-translate-y-px hover:shadow-[0_8px_24px_rgba(63,90,255,0.5)] transition-all duration-150" onClick={() => { window.location.href = "/register"; }}>
-                Start for free
-              </button>
-              <button className="inline-flex items-center gap-2 font-semibold text-[14.5px] px-5 py-[11px] rounded-[10px] cursor-pointer bg-white/[0.03] text-foreground border border-line hover:bg-white/[0.06] transition-all duration-150" onClick={() => { window.location.href = "/live-demo"; }}>
-                Live Demo
-              </button>
-            </div>
+        <section className="py-[70px] pb-[90px] text-center relative z-[2]">
+          <div className="max-w-[720px] mx-auto p-[14px] rounded-[14px] border border-line bg-panel-2 text-center">
+            <h2 className="text-[14.5px] font-bold tracking-tight text-foreground">Ready to organize work?</h2>
+            <p className="text-[13px] leading-[1.5] text-muted-foreground mt-1">FlowBoard combines project management, real-time collaboration and smart automation into one Kanban board.</p>
           </div>
         </section>
       </div>
