@@ -28,7 +28,7 @@ export const PasswordInput = forwardRef<HTMLInputElement | null, PasswordInputPr
           onChange={onChange}
           required
           aria-invalid={hasError || ariaInvalid || undefined}
-          aria-describedby={hasError ? `${id}-error` : ariaDescribedby}
+          aria-describedby={ariaDescribedby}
           className={`${hasError ? fieldErrorClass : fieldInputClass} pr-10`}
           {...rest}
         />

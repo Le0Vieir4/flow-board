@@ -1,8 +1,10 @@
 "use client";
 
-type CardTag = { label: string; cls: string };
+import { useState } from "react";
+import Link from "next/link";
+import { LandingView, type LandingViewKey } from "@/components/landing/landing-view";
 
-import { Icons } from "@flow/ui/icons";
+type CardTag = { label: string; cls: string };
 
 type BoardCard = {
   id: string;
@@ -44,7 +46,22 @@ const columns: BoardColumn[] = [
   ]},
 ];
 
+const navItems: { key: LandingViewKey; label: string }[] = [
+  { key: "features", label: "Features" },
+  { key: "docs", label: "Docs" },
+  { key: "changelog", label: "Changelog" },
+];
+
+type View = "home" | LandingViewKey;
+
 export default function Home() {
+  const [view, setView] = useState<View>("home");
+
+  const selectView = (next: View) => {
+    setView(next);
+    window.scrollTo({ top: 0 });
+  };
+
   return (
     <div className="relative min-h-screen bg-bg overflow-x-hidden">
       <div
@@ -73,33 +90,52 @@ export default function Home() {
       <div className="relative z-[2] max-w-[1440px] mx-auto px-16 max-lg:px-7">
 
         <nav className="flex items-center justify-between py-[30px]">
-          <div className="flex items-center gap-[10px] font-extrabold text-[19px] -tracking-[0.01em]">
+          <button
+            type="button"
+            onClick={() => selectView("home")}
+            className="flex items-center gap-[10px] font-extrabold text-[19px] -tracking-[0.01em] text-white bg-transparent border-none p-0 cursor-pointer"
+          >
             <span className="flex items-center justify-center w-[34px] h-[34px] rounded-[9px] bg-gradient-to-br from-primary-2 to-[#3549d1] shadow-[0_4px_14px_rgba(79,107,255,0.45)]">
               <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4">
                 <path d="M4 4h16M4 12h11M4 20h7" stroke="white" strokeWidth="2.6" strokeLinecap="round" />
               </svg>
             </span>
             FlowBoard
-          </div>
+          </button>
 
           <div className="flex items-center gap-10 max-lg:hidden">
-            <a href="#" className="text-[14.5px] text-[#cfd2dc] font-medium hover:text-white transition-colors duration-150">Features</a>
-            <a href="#" className="text-[14.5px] text-[#cfd2dc] font-medium hover:text-white transition-colors duration-150">Docs</a>
-            <a href="#" className="text-[14.5px] text-[#cfd2dc] font-medium hover:text-white transition-colors duration-150">Changelog</a>
+            {navItems.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => selectView(item.key)}
+                aria-pressed={view === item.key}
+                className={`relative bg-transparent border-none p-0 cursor-pointer text-[14.5px] font-medium transition-colors duration-150 ${
+                  view === item.key ? "text-white" : "text-[#cfd2dc] hover:text-white"
+                }`}
+              >
+                {item.label}
+                {view === item.key && (
+                  <span className="absolute -bottom-2 left-0 right-0 h-[2px] rounded-full bg-primary" aria-hidden="true" />
+                )}
+              </button>
+            ))}
           </div>
 
           <div className="flex items-center gap-[26px]">
-            <a href="#" className="text-[14.5px] font-medium text-[#cfd2dc] hover:text-white transition-colors duration-150">Log in</a>
-            <button className="inline-flex items-center gap-2 font-semibold text-[14.5px] px-5 py-[11px] rounded-[10px] border-none cursor-pointer bg-gradient-to-br from-[#5b76ff] to-[#3f56e8] text-white shadow-[0_6px_20px_rgba(63,90,255,0.35)] hover:-translate-y-px hover:shadow-[0_8px_24px_rgba(63,90,255,0.5)] transition-all duration-150" onClick={() => { window.location.href = "/register"; }}>
+            <Link href="/login" className="text-[14.5px] font-medium text-[#cfd2dc] hover:text-white transition-colors duration-150">Log in</Link>
+            <Link href="/register" className="inline-flex items-center gap-2 font-semibold text-[14.5px] px-5 py-[11px] rounded-[10px] bg-gradient-to-br from-[#5b76ff] to-[#3f56e8] text-white shadow-[0_6px_20px_rgba(63,90,255,0.35)] hover:-translate-y-px hover:shadow-[0_8px_24px_rgba(63,90,255,0.5)] transition-all duration-150">
               Start for free
               <svg viewBox="0 0 24 24" fill="none" className="w-[15px] h-[15px]">
                 <path d="M5 12h14M13 6l6 6-6 6" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-            </button>
+            </Link>
           </div>
         </nav>
 
 
+        <main>
+          {view === "home" ? (
         <section className="grid grid-cols-[1fr_1.28fr] gap-10 items-center py-[60px] pb-10 max-lg:grid-cols-1">
           <div>
             <div className="inline-flex items-center gap-[10px] px-2 py-[7px] rounded-full bg-white/[0.04] border border-line text-[13.5px] text-[#d7d9e2] mb-7">
@@ -310,49 +346,11 @@ export default function Home() {
             </div>
           </div>
         </section>
+          ) : (
+            <LandingView view={view} />
+          )}
+        </main>
 
-        <section className="py-[70px] pb-[90px] text-center relative z-[2]">
-          <div className="text-[12px] tracking-[0.12em] text-muted-foreground mb-8 font-semibold">Built for</div>
-          <div className="max-w-[720px] mx-auto p-[14px] rounded-[14px] border border-line bg-panel-2">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-10">
-              <div className="px-4 py-5 rounded-[10px] border border-line bg-card hover:bg-card/80 transition-colors duration-150 flex flex-col items-center text-left">
-                <div className="w-[40px] h-[40px] rounded-[10px] bg-white/5 flex items-center justify-center text-primary mb-[10px]">
-                  <Icons.BoardIcon size={18} />
-                </div>
-                <h4 className="text-[14.5px] font-semibold text-foreground">Product managers</h4>
-                <p className="mt-2 text-[13px] leading-[1.5] text-muted-foreground">Run sprints, roadmaps, and releases on one board</p>
-              </div>
-              <div className="px-4 py-5 rounded-[10px] border border-line bg-card hover:bg-card/80 transition-colors duration-150 flex flex-col items-center text-left">
-                <div className="w-[40px] h-[40px] rounded-[10px] bg-white/5 flex items-center justify-center text-primary mb-[10px]">
-                  <Icons.TasksIcon size={18} />
-                </div>
-                <h4 className="text-[14.5px] font-semibold text-foreground">Engineers</h4>
-                <p className="mt-2 text-[13px] leading-[1.5] text-muted-foreground">Track issues, bugs, and releases in real time</p>
-              </div>
-              <div className="px-4 py-5 rounded-[10px] border border-line bg-card hover:bg-card/80 transition-colors duration-150 flex flex-col items-center text-left">
-                <div className="w-[40px] h-[40px] rounded-[10px] bg-white/5 flex items-center justify-center text-primary mb-[10px]">
-                  <Icons.ZapIcon size={18} />
-                </div>
-                <h4 className="text-[14.5px] font-semibold text-foreground">Designers</h4>
-                <p className="mt-2 text-[13px] leading-[1.5] text-muted-foreground">Move concepts from backlog to shipped</p>
-              </div>
-              <div className="px-4 py-5 rounded-[10px] border border-line bg-card hover:bg-card/80 transition-colors duration-150 flex flex-col items-center text-left">
-                <div className="w-[40px] h-[40px] rounded-[10px] bg-white/5 flex items-center justify-center text-primary mb-[10px]">
-                  <Icons.UserCircleIcon size={18} />
-                </div>
-                <h4 className="text-[14.5px] font-semibold text-foreground">Freelancers</h4>
-                <p className="mt-2 text-[13px] leading-[1.5] text-muted-foreground">Manage clients and projects without the noise</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="py-[70px] pb-[90px] text-center relative z-[2]">
-          <div className="max-w-[720px] mx-auto p-[14px] rounded-[14px] border border-line bg-panel-2 text-center">
-            <h2 className="text-[14.5px] font-bold tracking-tight text-foreground">Ready to organize work?</h2>
-            <p className="text-[13px] leading-[1.5] text-muted-foreground mt-1">FlowBoard combines project management, real-time collaboration and smart automation into one Kanban board.</p>
-          </div>
-        </section>
       </div>
     </div>
   );

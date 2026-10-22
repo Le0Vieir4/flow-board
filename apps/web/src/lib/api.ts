@@ -2,22 +2,35 @@ export function getApiUrl(): string {
   return process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api";
 }
 
+export class TrpcRequestError extends Error {
+  readonly code?: string;
+
+  constructor(message: string, code?: string) {
+    super(message);
+    this.name = "TrpcRequestError";
+    this.code = code;
+  }
+}
+
 export async function trpcFetch<T>(
   method: string,
   params?: unknown,
   init?: RequestInit,
 ): Promise<{ res: Response; result: T }> {
-  const res = await fetch(`${getApiUrl()}/trpc`, {
+  const res = await fetch(`${getApiUrl()}/trpc/${method}`, {
     ...init,
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
-    body: JSON.stringify({ id: "1", jsonrpc: "2.0", method, params }),
+    body: JSON.stringify(params ?? {}),
     cache: "no-store",
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok || json.error) {
-    throw new Error(json.error?.message ?? `tRPC ${method} failed (${res.status})`);
+    throw new TrpcRequestError(
+      json.error?.message ?? `tRPC ${method} failed (${res.status})`,
+      json.error?.data?.code,
+    );
   }
-  return { res, result: json.result as T };
+  return { res, result: json.result?.data as T };
 }

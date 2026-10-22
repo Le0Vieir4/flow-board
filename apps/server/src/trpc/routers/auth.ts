@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
+import { UnauthorizedException } from "@nestjs/common";
 import type { CookieOptions } from "express";
 import { authedProcedure, publicProcedure, router } from "../init";
 import {
@@ -41,13 +42,20 @@ export const authRouter = router({
       return { user };
     }),
   login: publicProcedure.input(LoginRequest).mutation(async ({ ctx, input }) => {
-    const user = await authService.login(input);
-    const tokens = await authService.issueTokens(user);
-    issueSession(ctx, tokens);
-    return { user };
+    try {
+      const user = await authService.login(input);
+      const tokens = await authService.issueTokens(user);
+      issueSession(ctx, tokens);
+      return { user };
+    } catch (err) {
+      if (err instanceof UnauthorizedException) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: err.message });
+      }
+      throw err;
+    }
   }),
   refresh: publicProcedure
-    .input(RefreshTokenRequest.optional())
+    .input(RefreshTokenRequest.partial().optional())
     .mutation(async ({ ctx, input }) => {
       const token = input?.refreshToken ?? ctx.cookies[REFRESH_COOKIE];
       if (!token) {

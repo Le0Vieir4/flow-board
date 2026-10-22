@@ -43,6 +43,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh bg-bg">
       <Sidebar onAddBoard={() => setNewBoardOpen(true)} />
+      <main className="min-w-0 flex-1">{children}</main>
       {drawerOpen && (
         <div className="fixed inset-0 z-50 max-[899px]:block min-[900px]:hidden">
           <button

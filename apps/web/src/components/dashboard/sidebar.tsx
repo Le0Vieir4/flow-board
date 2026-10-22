@@ -10,7 +10,6 @@ import { LogoMark } from "@/components/auth/auth-shell";
 import { Avatar } from "@flow/ui";
 import { Icons } from "@flow/ui/icons";
 import { logoutUser } from "@/app/(auth)/logout/actions";
-import { Chip } from "@flow/ui";
 
 function PinnedBoardItem({
   board,
@@ -43,48 +42,6 @@ function PinnedBoardItem({
       )}
     </Link>
   );
-}
-
-function NavItem({
-  icon,
-  label,
-  active,
-  disabled,
-  badge,
-  href,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  active?: boolean;
-  disabled?: boolean;
-  badge?: number;
-  href?: string;
-}) {
-  const chip = (
-    <Chip
-      variant={active ? "active" : disabled ? "ghost" : "default"}
-      disabled={disabled}
-      icon={icon}
-      badge={badge}
-      badgeVariant={badge ? "electric" : undefined}
-      className="w-full justify-start text-label"
-    >
-      {label}
-    </Chip>
-  );
-
-  if (disabled) {
-    return (
-      <div className="w-full">
-        {chip}
-        <span className="mt-1 inline-flex items-center rounded-full border border-line bg-white/4 px-2 py-0.5 text-micro font-semibold text-muted-foreground">
-          Soon
-        </span>
-      </div>
-    );
-  }
-
-  return href ? <Link href={href} className="block">{chip}</Link> : chip;
 }
 
 export function SidebarContent({

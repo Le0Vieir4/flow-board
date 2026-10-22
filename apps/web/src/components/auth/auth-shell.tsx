@@ -56,8 +56,11 @@ export function AuthShell({
   children: ReactNode;
 }) {
   return (
-    <div className="grid grid-cols-[1.05fr_1fr] min-h-screen max-[980px]:grid-cols-1">
-      <div className="relative overflow-hidden flex flex-col justify-between p-12 pl-14 border-r border-line max-[980px]:hidden">
+    <div className="grid min-h-dvh grid-cols-[1.05fr_1fr] overflow-x-clip max-[980px]:grid-cols-1">
+      <aside
+        className="pointer-events-none relative flex min-h-dvh min-w-0 select-none flex-col justify-between overflow-hidden border-r border-line p-12 pl-14 max-[980px]:hidden"
+        aria-label="FlowBoard product preview"
+      >
         <div
           className="pointer-events-none absolute -top-40 -left-40 w-225 h-225"
           style={{
@@ -76,7 +79,7 @@ export function AuthShell({
           FlowBoard
         </div>
 
-        <div className="relative left-1/2 -translate-x-1/2 mt-7.5 mb-12.5 max-w-110">
+        <div className="relative mt-7.5 mb-12.5 max-w-110">
           <div className="relative z-2">
             <h2 className="text-auth-form-heading font-extrabold tracking-tight leading-[1.18] mb-3.5">{headline}</h2>
             <p className="text-body leading-relaxed text-muted">{paragraph}</p>
@@ -96,13 +99,13 @@ export function AuthShell({
                       {column.cards.map((card) => (
                         <div
                           key={card.title}
-                          className="bg-card border border-white/6 rounded-field p-2.5 mb-2"
+                          className="bg-card border border-white/6 rounded-md p-2.5 mb-2"
                         >
                           <div className="text-meta text-foreground mb-1.75 font-medium leading-snug">
                             {card.title}
                           </div>
                           {card.tag && (
-                            <span className="inline-block text-micro font-bold px-2 py-1 rounded-tag text-white bg-[var(--color-tag-electric)]">
+                            <span className={`inline-block text-micro font-bold px-2 py-1 rounded-tag text-white ${card.tag.color}`}>
                               {card.tag.label}
                             </span>
                           )}
@@ -112,30 +115,27 @@ export function AuthShell({
                   ))}
                 </div>
               </div>
-
             </div>
-
           </div>
-          
         </div>
-         <div className="absolute right-10 bottom-5 w-13 bg-panel-2 border border-white/9 rounded-xl p-3 flex gap-2.5 items-start shadow-elevated">
-            <span className="w-7 h-7 rounded-lg bg-primary-gradient flex items-center justify-center shrink-0">
-              <Icons.ZapIcon className="w-3.25 h-3.25 text-white" strokeWidth={1.8} />
-            </span>
-            <div className="text-meta leading-snug">
-              {toast.text}
-              <span className="block text-muted-foreground text-2xs mt-px">{toast.time}</span>
-            </div>
+        <div className="absolute right-10 bottom-20 w-65 bg-panel-2 border border-white/9 rounded-xl p-3.5 flex gap-3 items-start shadow-elevated">
+          <span className="w-7 h-7 rounded-lg bg-primary-gradient flex items-center justify-center shrink-0">
+            <Icons.ZapIcon className="w-3.25 h-3.25 text-white" strokeWidth={1.8} />
+          </span>
+          <div className="text-meta leading-snug">
+            {toast.text}
+            <span className="block text-muted-foreground text-meta-small mt-1">{toast.time}</span>
           </div>
+        </div>
 
         <div className="relative z-2 flex items-center gap-2.5 text-muted-foreground text-meta-small">
           <Icons.CheckCircleIcon className="w-3.5 h-3.5 text-success/80" strokeWidth={1.8} />
           {trustText}
         </div>
-      </div>
+      </aside>
 
-      <div className="flex items-center justify-center p-10 bg-bg">
-        <div className="w-full max-w-95">
+      <div className="flex min-w-0 items-center justify-center bg-bg p-6 py-10 sm:p-10">
+        <div className="w-full min-w-0 max-w-95">
           <Link
             href="/"
             className="inline-flex items-center gap-1.5 text-meta-small font-medium text-muted-foreground hover:text-foreground transition-colors duration-150 mb-6"

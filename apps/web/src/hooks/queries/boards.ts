@@ -101,8 +101,10 @@ export function useUpdateTask(taskId: number) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: Partial<Task>) => {
-      const { id: _id, comments: _comments, ...rest } = input;
-      return trpcClient.tasks.update.mutate({ id: taskId, ...(rest as Record<string, unknown>) });
+      const rest: Record<string, unknown> = { ...input };
+      delete rest.id;
+      delete rest.comments;
+      return trpcClient.tasks.update.mutate({ id: taskId, ...rest });
     },
     onMutate: async (input) => {
       await qc.cancelQueries({ queryKey: BOARDS_KEY });

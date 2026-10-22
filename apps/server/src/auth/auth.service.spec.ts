@@ -177,7 +177,7 @@ describe("AuthService", () => {
       mockUsersService.findRowByEmail = vi.fn().mockResolvedValue(undefined);
 
       await expect(service.login({ email: "nonexistent@example.com", password: "Password123!" })).rejects.toThrow(
-        UnauthorizedException
+        new UnauthorizedException("Email or password is wrong. Try again.")
       );
     });
 
@@ -187,7 +187,7 @@ describe("AuthService", () => {
       mockCompare.mockResolvedValue(false);
 
       await expect(service.login({ email: "test@example.com", password: "WrongPassword123!" })).rejects.toThrow(
-        UnauthorizedException
+        new UnauthorizedException("Email or password is wrong. Try again.")
       );
     });
 
@@ -196,7 +196,7 @@ describe("AuthService", () => {
       mockUsersService.findRowByEmail = vi.fn().mockResolvedValue(userRow);
 
       await expect(service.login({ email: "test@example.com", password: "Password123!" })).rejects.toThrow(
-        UnauthorizedException
+        new UnauthorizedException("Email or password is wrong. Try again.")
       );
     });
   });

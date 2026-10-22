@@ -3,13 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { useForm, type FieldErrors } from "react-hook-form";
 import { loginUser } from "@/app/(auth)/login/actions";
 import { Field, fieldErrorClass, fieldInputClass, FormError } from "./field";
 import { PasswordInput } from "./password-input";
 import { SocialRow } from "./social-row";
+import { Checkbox } from "./checkbox";
 import Separator from "../separetor";
-import { getPasswordRequirements, type PasswordRequirement } from "@flow/shared";
 import { Icons } from "@flow/ui";
 import { loginResolver, type LoginFormData } from "@/lib/auth-resolvers";
 import { refreshSession } from "@/hooks/useAuth";
@@ -21,16 +21,12 @@ interface LoginFormProps {
 
 export function LoginForm({ redirect }: LoginFormProps) {
   const router = useRouter();
-  const [passwordTouched, setPasswordTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | undefined>();
-
-  const requirements: PasswordRequirement[] = getPasswordRequirements();
 
   const {
     register,
     handleSubmit,
-    watch,
     formState: { errors, isSubmitting: isSubmittingRHF },
     setError,
     clearErrors,
@@ -44,15 +40,12 @@ export function LoginForm({ redirect }: LoginFormProps) {
     mode: "onBlur",
   });
 
-  const password = watch("password");
-
   const onSubmit = async (data: LoginFormData) => {
     setSubmitting(true);
     setServerError(undefined);
     clearErrors();
 
     try {
-
       const result = await loginUser({ ...data });
 
       if (result.success) {
@@ -65,6 +58,8 @@ export function LoginForm({ redirect }: LoginFormProps) {
         Object.entries(result.fieldErrors).forEach(([field, message]) => {
           setError(field as keyof LoginFormData, { type: "server", message });
         });
+        const firstFieldError = Object.values(result.fieldErrors)[0];
+        if (firstFieldError) setServerError(firstFieldError);
       }
       if (result.error) {
         setServerError(result.error);
@@ -74,6 +69,15 @@ export function LoginForm({ redirect }: LoginFormProps) {
     }
   };
 
+  const onInvalid = (formErrors: FieldErrors<LoginFormData>) => {
+    const message = formErrors.email?.message ?? formErrors.password?.message;
+    if (typeof message === "string") setServerError(message);
+  };
+
+  const fieldError =
+    (typeof errors.email?.message === "string" ? errors.email.message : undefined) ??
+    (typeof errors.password?.message === "string" ? errors.password.message : undefined);
+  const formError = serverError ?? fieldError;
   const isSubmitting = submitting || isSubmittingRHF;
 
   return (
@@ -92,13 +96,14 @@ export function LoginForm({ redirect }: LoginFormProps) {
 
       <Separator>or continue with email</Separator>
 
-      <form onSubmit={handleSubmit(onSubmit)} noValidate>
-        {serverError && <FormError id="login-form-error" message={serverError} />}
+      <form onSubmit={handleSubmit(onSubmit, onInvalid)} noValidate>
+        {formError && <FormError id="login-form-error" message={formError} />}
 
         <Field
           label="Email"
           htmlFor="email"
           error={errors.email?.message as string | undefined}
+          errorStyle="none"
           icon={<Icons.MailIcon className="w-full h-full" />}
         >
           <input
@@ -109,9 +114,9 @@ export function LoginForm({ redirect }: LoginFormProps) {
             autoFocus
             required
             aria-invalid={errors.email ? true : undefined}
-            aria-describedby={errors.email ? "email-error" : undefined}
+            aria-describedby={formError ? "login-form-error" : undefined}
             className={errors.email ? fieldErrorClass : fieldInputClass}
-            {...register("email")}
+            {...register("email", { onChange: () => setServerError(undefined) })}
           />
         </Field>
 
@@ -119,6 +124,7 @@ export function LoginForm({ redirect }: LoginFormProps) {
           label="Password"
           htmlFor="password"
           error={errors.password?.message as string | undefined}
+          errorStyle="none"
           icon={<Icons.LockIcon className="w-full h-full" />}
         >
           <PasswordInput
@@ -127,53 +133,15 @@ export function LoginForm({ redirect }: LoginFormProps) {
             autoComplete="current-password"
             hasError={!!errors.password}
             ariaInvalid={errors.password ? true : undefined}
-            ariaDescribedby={errors.password ? "password-error" : undefined}
-            {...register("password", { onBlur: () => setPasswordTouched(true) })}
+            ariaDescribedby={formError ? "login-form-error" : undefined}
+            {...register("password", { onChange: () => setServerError(undefined) })}
           />
         </Field>
-        {(passwordTouched || errors.password) && (
-          <div className="mt-2 space-y-1.5" role="status" aria-live="polite">
-            {requirements.map((req) => (
-              <div
-                key={req.label}
-                className="flex items-center gap-2 text-meta-small transition-colors duration-150"
-                style={{
-                  color: passwordTouched
-                    ? req.test(password)
-                      ? "var(--color-success)"
-                      : "var(--color-error)"
-                    : "var(--color-muted-foreground)",
-                }}
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  className={`w-3 h-3 shrink-0 ${passwordTouched && req.test(password) ? "text-success" : passwordTouched && !req.test(password) ? "text-error" : "text-muted-foreground"}`}
-                  aria-hidden="true"
-                >
-                  {passwordTouched && req.test(password) ? (
-                    <Icons.CheckIcon className="w-3 h-3" strokeWidth={2} />
-                  ) : passwordTouched && !req.test(password) ? (
-                    <Icons.CloseIcon className="w-3 h-3" strokeWidth={1.6} />
-                  ) : (
-                    <Icons.CircleIcon className="w-3 h-3" strokeWidth={1.6} />
-                  )}
-                </svg>
-                <span>{req.label}</span>
-              </div>
-            ))}
-          </div>
-        )}
 
         <div className="flex justify-between items-center mb-6">
-          <label className="flex items-center gap-2 text-label text-muted cursor-pointer">
-            <input
-              type="checkbox"
-              className="w-4 h-4 accent-primary"
-              {...register("remember")}
-            />
+          <Checkbox className="items-center" {...register("remember")}>
             Remember me
-          </label>
+          </Checkbox>
           <Link href="/forgot-password" className="text-label text-link font-semibold hover:underline">
             Forgot password?
           </Link>
@@ -181,21 +149,11 @@ export function LoginForm({ redirect }: LoginFormProps) {
 
         <Button
           type="submit"
-          disabled={isSubmitting}
-          aria-busy={isSubmitting}
+          loading={isSubmitting}
           icon={<Icons.ArrowRightIcon className="w-3.5 h-3.5" strokeWidth={2} />}
           className="w-full"
         >
-          {isSubmitting ? (
-            <>
-              <span aria-hidden="true" className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-              Logging in…
-            </>
-          ) : (
-            <>
-              Log in
-            </>
-          )}
+          {isSubmitting ? "Logging in…" : "Log in"}
         </Button>
       </form>
 

@@ -21,6 +21,7 @@ async function bootstrap() {
     createExpressMiddleware({
       router: appRouter,
       createContext: ({ req, res }) => createContext({ req, res }),
+      allowMethodOverride: true,
     }),
   );
 

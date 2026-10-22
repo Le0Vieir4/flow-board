@@ -36,7 +36,7 @@ export class AuthService {
   async login(input: LoginRequest): Promise<User> {
     const row = await this.usersService.findRowByEmail(input.email);
     if (!row?.passwordHash || !(await bcrypt.compare(input.password, row.passwordHash))) {
-      throw new UnauthorizedException("Invalid email or password");
+      throw new UnauthorizedException("Email or password is wrong. Try again.");
     }
     return toUser(row);
   }

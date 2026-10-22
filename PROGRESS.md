@@ -81,14 +81,27 @@
 - Lint: passes (0 errors)
 - Tests: 44/44 pass
 
+## Recent Changes (unreleased)
+
+### Auth, landing & tRPC transport polish
+- Server-side tRPC calls now use the standard HTTP endpoint (`/api/trpc/<procedure>`) instead of a JSON-RPC body, with `allowMethodOverride` enabled so POSTed queries are accepted
+- Added typed `TrpcRequestError`; login actions distinguish network failures from `UNAUTHORIZED` responses and stop revealing whether an account exists
+- Login accepts any non-empty password (legacy accounts), while registration keeps the full strength rules
+- `auth.refresh` accepts an empty input so cookie-only session bootstrap works
+- Extracted `PasswordRequirements` and `Checkbox` components; register form shows password rules and field errors in hover bubbles
+- Landing page now has working Features, Docs, and Changelog views with proper `/login` and `/register` links
+- Auth shell is responsive, uses semantic `aside`/`main` structure, and the dashboard shell now provides the `main` landmark
+- Removed unused sidebar nav component, aligned field radii, and made the GitHub icon inherit its color
+- Verification: `pnpm build`, `pnpm typecheck`, `pnpm lint` pass; `pnpm --filter @flow/server test` passes (44 tests)
+
 ## Production Readiness Checklist
 - [ ] Database migrations applied (`0000` through `0004`)
 - [ ] `RESEND_API_KEY` set in production environment
 - [ ] `JWT_SECRET` set to strong random value in production
-- [ ] `pnpm build` passes for all packages
-- [ ] `pnpm typecheck` passes for all packages
-- [ ] `pnpm lint` passes with 0 errors
-- [ ] `pnpm test` passes
+- [x] `pnpm build` passes for all packages
+- [x] `pnpm typecheck` passes for all packages
+- [x] `pnpm lint` passes with 0 errors
+- [x] `pnpm --filter @flow/server test` passes (44 tests)
 - [ ] Auth e2e: register → verify email → login → password reset
 - [ ] WebSocket presence + comments working in multi-client scenario
 

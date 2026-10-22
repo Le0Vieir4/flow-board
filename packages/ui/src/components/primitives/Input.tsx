@@ -5,7 +5,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../../lib/utils";
 
 const inputVariants = cva(
-  "w-full rounded-field bg-field text-foreground text-sm outline-none transition-colors duration-150 placeholder:text-muted-foreground",
+  "w-full rounded-md bg-field text-foreground text-sm outline-none transition-colors duration-150 placeholder:text-muted-foreground",
   {
     variants: {
       state: {

@@ -2,7 +2,7 @@
 
 import { validateLogin } from "@flow/shared";
 import { LoginRequest } from "@flow/shared";
-import { trpcFetch } from "@/lib/api";
+import { trpcFetch, TrpcRequestError } from "@/lib/api";
 import { setCookies } from "@/lib/auth/auth-cookies";
 
 export interface LoginActionResult {
@@ -33,10 +33,19 @@ export async function loginUser(data: LoginRequest): Promise<LoginActionResult> 
     await setCookies(res.headers);
 
     return { success: true, user: result.user };
-  } catch {
+  } catch (err) {
+    if (err instanceof TypeError) {
+      return {
+        success: false,
+        error: "Cannot reach the server. Is the API running?",
+      };
+    }
+    if (err instanceof TrpcRequestError && err.code === "UNAUTHORIZED") {
+      return { success: false, error: err.message };
+    }
     return {
       success: false,
-      error: "Cannot reach the server. Is the API running?",
+      error: "Something went wrong. Try again.",
     };
   }
 }

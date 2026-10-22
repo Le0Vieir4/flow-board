@@ -3,19 +3,19 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { registerUser } from "@/app/(auth)/register/actions";
-import { Field, fieldErrorClass, fieldInputClass, FormError } from "./field";
+import { Field, fieldErrorClass, fieldInputClass, FieldErrorBubble, FormError } from "./field";
 import { PasswordInput } from "./password-input";
 import { SocialRow } from "./social-row";
-import { getPasswordRequirements, type PasswordRequirement } from "@flow/shared";
-import { Icons } from "@flow/ui";
-import Separator from "../separetor";
+import { Checkbox } from "./checkbox";
+import { PasswordRequirements } from "./password-requirements";
 import { RegisterRequest } from "@flow/shared";
+import { Button, Icons } from "@flow/ui";
+import Separator from "../separetor";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { type RegisterFormData } from "@/lib/auth-resolvers";
 import { refreshSession } from "@/hooks/useAuth";
-import { Button } from "@flow/ui";
 
 interface RegisterFormProps {
   redirect: string;
@@ -27,12 +27,10 @@ export function RegisterForm({ redirect }: RegisterFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | undefined>();
 
-  const requirements: PasswordRequirement[] = getPasswordRequirements();
-
   const {
     register,
     handleSubmit,
-    watch,
+    control,
     formState: { errors, isSubmitting: isSubmittingRHF },
     setError,
     clearErrors,
@@ -48,7 +46,9 @@ export function RegisterForm({ redirect }: RegisterFormProps) {
     mode: "onBlur",
   });
 
-  const password = watch("password");
+  const password = useWatch({ control, name: "password" });
+  const showPasswordStatus = passwordTouched || password.length > 0 || !!errors.password;
+  const passwordDescribedBy = showPasswordStatus ? "password-requirements" : undefined;
 
   const onSubmit = async (data: RegisterFormData) => {
     setSubmitting(true);
@@ -56,7 +56,7 @@ export function RegisterForm({ redirect }: RegisterFormProps) {
     clearErrors();
 
     try {
-      const result = await registerUser({ ...data })
+      const result = await registerUser({ ...data });
 
       if (result.success) {
         await refreshSession();
@@ -67,7 +67,7 @@ export function RegisterForm({ redirect }: RegisterFormProps) {
       if (!result.success) {
         if (result.fieldErrors) {
           for (const [field, message] of Object.entries(result.fieldErrors)) {
-            setError(field as keyof RegisterFormData, { type: "server", message  });
+            setError(field as keyof RegisterFormData, { type: "server", message });
           }
         } else if (result.error) {
           setServerError(result.error);
@@ -97,13 +97,14 @@ export function RegisterForm({ redirect }: RegisterFormProps) {
 
       <Separator>or sign up with email</Separator>
 
-      <form onSubmit={handleSubmit(onSubmit)}>
+      <form onSubmit={handleSubmit(onSubmit)} noValidate>
         {serverError && <FormError id="register-form-error" message={serverError} />}
 
         <Field
           label="Full name"
           htmlFor="name"
           error={errors.name?.message as string | undefined}
+          errorStyle="bubble"
           icon={<Icons.UsersIcon className="w-full h-full" />}
         >
           <input
@@ -111,6 +112,7 @@ export function RegisterForm({ redirect }: RegisterFormProps) {
             id="name"
             placeholder="Maria Chen"
             autoComplete="name"
+            required
             autoFocus
             aria-invalid={errors.name ? true : undefined}
             aria-describedby={errors.name ? "name-error" : undefined}
@@ -123,6 +125,7 @@ export function RegisterForm({ redirect }: RegisterFormProps) {
           label="Username"
           htmlFor="username"
           error={errors.username?.message as string | undefined}
+          errorStyle="bubble"
           icon={<Icons.UserCircleIcon className="w-full h-full" />}
         >
           <input
@@ -130,6 +133,8 @@ export function RegisterForm({ redirect }: RegisterFormProps) {
             id="username"
             placeholder="johndoe"
             autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
             aria-invalid={errors.username ? true : undefined}
             aria-describedby={errors.username ? "username-error" : undefined}
             className={errors.username ? fieldErrorClass : fieldInputClass}
@@ -141,6 +146,7 @@ export function RegisterForm({ redirect }: RegisterFormProps) {
           label="Work email"
           htmlFor="email"
           error={errors.email?.message as string | undefined}
+          errorStyle="bubble"
           icon={<Icons.MailIcon className="w-full h-full" />}
         >
           <input
@@ -148,6 +154,8 @@ export function RegisterForm({ redirect }: RegisterFormProps) {
             id="email"
             placeholder="you@company.com"
             autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
             required
             aria-invalid={errors.email ? true : undefined}
             aria-describedby={errors.email ? "email-error" : undefined}
@@ -159,7 +167,16 @@ export function RegisterForm({ redirect }: RegisterFormProps) {
         <Field
           label="Password"
           htmlFor="password"
-          error={errors.password?.message as string | undefined}
+          errorStyle="none"
+          bubble={
+            showPasswordStatus ? (
+              <div className="space-y-1.5">
+                <p className="text-meta-small font-semibold text-label">Password requirements</p>
+                <PasswordRequirements id="password-requirements" password={password} />
+              </div>
+            ) : undefined
+          }
+          bubbleReveal="hover"
           icon={<Icons.LockIcon className="w-full h-full" />}
         >
           <PasswordInput
@@ -168,95 +185,45 @@ export function RegisterForm({ redirect }: RegisterFormProps) {
             autoComplete="new-password"
             hasError={!!errors.password}
             ariaInvalid={errors.password ? true : undefined}
-            ariaDescribedby={errors.password ? "password-error" : undefined}
+            ariaDescribedby={passwordDescribedBy}
             {...register("password", {
               onBlur: () => setPasswordTouched(true),
             })}
           />
         </Field>
-        {(passwordTouched || errors.password) && (
-          <div className="mt-2 space-y-1.5" role="status" aria-live="polite">
-            {requirements.map((req) => (
-              <div
-                key={req.label}
-                className="flex items-center gap-2 text-meta-small transition-colors duration-150"
-                style={{
-                  color: passwordTouched
-                    ? req.test(password)
-                      ? "var(--color-success)"
-                      : "var(--color-error)"
-                    : "var(--color-muted-foreground)",
-                }}
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  className={`w-3 h-3 shrink-0 ${passwordTouched && req.test(password) ? "text-success" : passwordTouched && !req.test(password) ? "text-error" : "text-muted-foreground"}`}
-                  aria-hidden="true"
-                >
-                  {passwordTouched && req.test(password) ? (
-                    <Icons.CheckIcon className="w-3 h-3" strokeWidth={2} />
-                  ) : passwordTouched && !req.test(password) ? (
-                    <Icons.CloseIcon className="w-3 h-3" strokeWidth={1.6} />
-                  ) : (
-                    <Icons.CircleIcon className="w-3 h-3" strokeWidth={1.6} />
-                  )}
-                </svg>
-                <span>{req.label}</span>
-              </div>
-            ))}
-          </div>
-        )}
 
-        <div className="mb-5">
-          <label className="flex items-start gap-2 text-label text-muted leading-normal cursor-pointer">
-            <input
-              type="checkbox"
-              aria-invalid={errors.terms ? true : undefined}
-              aria-describedby={errors.terms ? "terms-error" : undefined}
-              className="w-4 h-4 accent-primary mt-0.5 shrink-0"
-              {...register("terms")}
-            />
-            <span>
-              I agree to the{" "}
-              <Link href="/terms" className="text-link font-semibold">
-                Terms of Service
-              </Link>{" "}
-              and{" "}
-              <Link href="/privacy" className="text-link font-semibold">
-                Privacy Policy
-              </Link>
-            </span>
-          </label>
-          {errors.terms && (
-            <p id="terms-error" className="flex items-start gap-1.5 text-micro text-error leading-[1.45] mt-1.5">
-              <Icons.AlertCircleIcon className="w-3 h-3 shrink-0 mt-0.5" />
-              {errors.terms.message}
-            </p>
+        <div className="relative group/field mb-5">
+          <Checkbox
+            aria-invalid={errors.terms ? true : undefined}
+            aria-describedby={errors.terms ? "terms-error" : undefined}
+            required
+            {...register("terms")}
+          >
+            I agree to the{" "}
+            <Link href="/terms" className="text-link font-semibold">
+              Terms of Service
+            </Link>{" "}
+            and{" "}
+            <Link href="/privacy" className="text-link font-semibold">
+              Privacy Policy
+            </Link>
+          </Checkbox>
+          {errors.terms?.message && (
+            <FieldErrorBubble id="terms-error" message={errors.terms.message} />
           )}
         </div>
 
         <Button
           type="submit"
-          disabled={isSubmitting}
-          aria-busy={isSubmitting}
+          loading={isSubmitting}
           icon={<Icons.ArrowRightIcon className="w-3.5 h-3.5" strokeWidth={2} />}
           className="w-full"
         >
-          {isSubmitting ? (
-            <>
-              <span aria-hidden="true" className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-              Creating account…
-            </>
-          ) : (
-            <>
-              Create account
-            </>
-          )}
+          {isSubmitting ? "Creating account…" : "Create account"}
         </Button>
       </form>
 
-      <p className="text-meta text-muted-foreground text-center leading-normal">
+      <p className="mt-4 text-center text-meta text-muted-foreground leading-normal">
         No credit card required · Free for teams up to 10
       </p>
     </>
