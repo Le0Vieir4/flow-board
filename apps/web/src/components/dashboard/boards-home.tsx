@@ -3,14 +3,15 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { Board } from "@flow/shared";
-import { useBoards, useUpdateBoard, useCreateBoard } from "@/hooks/queries/boards";
+import type { Board, Column } from "@flow/shared";
+import { useBoards, useUpdateBoard } from "@/hooks/queries/boards";
 import { useUsers } from "@/hooks/queries/users";
 import { usePresence } from "@/lib/boards-store";
-import { AvatarStack } from "./avatar";
-import { TimeAgo } from "./time-ago";
+import { Button } from "@flow/ui";
 import { Icons } from "@flow/ui/icons";
+import { AvatarStack } from "./avatar";
 import { TemplatePicker } from "./template-picker";
+import { TimeAgo } from "./time-ago";
 
 const SECTIONS: { key: Board["status"]; label: string }[] = [
   { key: "active", label: "Active" },
@@ -19,42 +20,48 @@ const SECTIONS: { key: Board["status"]; label: string }[] = [
 ];
 
 function countTasks(board: Board): number {
-  return board.columns.reduce((acc, c) => acc + c.tasks.length, 0);
+  return board.columns.reduce((acc, column) => acc + column.tasks.length, 0);
 }
 
-function ColumnStrip({ board }: { board: import("@flow/shared").Board }) {
-  const max = Math.max(1, ...board.columns.map((c: import("@flow/shared").Column) => c.tasks.length));
+function ColumnPreview({ board }: { board: Board }) {
+  const shown = board.columns.slice(0, 3);
+  const remaining = board.columns.length - shown.length;
+
   return (
-    <div className="mt-3.5 flex gap-1.5" aria-hidden>
-      {board.columns.map((c: import("@flow/shared").Column) => (
+    <div className="mt-3.5 flex gap-1.5">
+      {shown.map((column: Column) => (
         <div
-          key={c.id}
-          title={`${c.name} · ${c.tasks.length} ${c.tasks.length === 1 ? "card" : "cards"}`}
-          className="h-[6px] flex-1 overflow-hidden rounded-full bg-panel-2"
+          key={column.id}
+          className="flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-tag bg-panel-2 px-2 py-1.5"
         >
-          <div
-            className="h-full rounded-full bg-muted/30"
-            style={{ width: `${Math.max(8, (c.tasks.length / max) * 100)}%` }}
-          />
+          <span className="truncate text-micro text-muted-foreground">{column.name}</span>
+          <span className="flex-shrink-0 text-micro font-semibold text-muted-foreground/70">
+            {column.tasks.length}
+          </span>
         </div>
       ))}
+      {remaining > 0 && (
+        <div className="flex w-8 flex-shrink-0 items-center justify-center rounded-tag bg-panel-2 text-micro font-semibold text-muted-foreground">
+          +{remaining}
+        </div>
+      )}
     </div>
   );
 }
 
 function BoardCard({ board }: { board: Board }) {
-  const router = useRouter();
   const presence = usePresence(board.id);
   const usersQuery = useUsers(board.members);
-  const members = usersQuery.data ? board.members.map((id) => usersQuery.data[id]) : [];
+  const members = usersQuery.data ? board.members.map((id) => usersQuery.data[id]).filter(Boolean) : [];
   const [fresh, setFresh] = useState(false);
   const updateBoard = useUpdateBoard(board.id);
+  const tasks = countTasks(board);
 
   useEffect(() => {
     const check = () => setFresh(Date.now() - new Date(board.updatedAt).getTime() < 60_000);
     check();
-    const t = setInterval(check, 15_000);
-    return () => clearInterval(t);
+    const timer = setInterval(check, 15_000);
+    return () => clearInterval(timer);
   }, [board.updatedAt]);
 
   function toggleFavorite() {
@@ -62,55 +69,51 @@ function BoardCard({ board }: { board: Board }) {
   }
 
   return (
-    <div
-      role="link"
-      tabIndex={0}
-      onClick={() => router.push(`/dashboard/boards/${board.id}`)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          router.push(`/dashboard/boards/${board.id}`);
-        }
-      }}
-      className="group cursor-pointer rounded-[14px] border border-line-soft bg-panel p-4 transition-all duration-200 hover:border-line hover:bg-panel-2 hover:-translate-y-[2px]"
-    >
-      <div className="flex items-center gap-3">
-        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-[9px] bg-panel-2 text-muted-foreground">
-          <Icons.BoardIcon size={16} />
+    <div className="group relative flex min-h-[188px] flex-col rounded-lg border border-line-soft bg-panel p-4 transition-all duration-200 hover:border-line hover:bg-panel-2 motion-safe:hover:-translate-y-0.5">
+      <Link
+        href={`/dashboard/boards/${board.id}`}
+        aria-label={`Open ${board.name}`}
+        className="absolute inset-0 z-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-2"
+      />
+
+      <div className="pointer-events-none relative z-10 flex items-center gap-3">
+        <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-tag border border-line-soft bg-panel-2 text-muted-foreground transition-colors group-hover:border-primary-2/20 group-hover:text-primary-2">
+          <Icons.BoardIcon size={17} />
         </span>
-        <Link
-          href={`/dashboard/boards/${board.id}`}
-          className="min-w-0 flex-1 truncate text-[14.5px] font-bold hover:text-primary-2"
-        >
-          {board.name}
-        </Link>
+        <h3 className="min-w-0 flex-1 truncate text-title font-semibold text-foreground">{board.name}</h3>
         <button
           type="button"
           aria-label={board.favorite ? "Remove from favorites" : "Add to favorites"}
           aria-pressed={board.favorite}
           disabled={updateBoard.isPending}
-          onClick={(e) => {
-            e.stopPropagation();
-            toggleFavorite();
-          }}
-          className={`flex h-7 w-7 items-center justify-center rounded-[8px] transition-colors ${
-            board.favorite ? "text-star" : "text-muted-foreground/60 hover:bg-white/[0.06] hover:text-foreground"
+          onClick={toggleFavorite}
+          className={`pointer-events-auto flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-badge transition-colors ${
+            board.favorite
+              ? "text-star hover:bg-star/10"
+              : "text-muted-foreground/60 hover:bg-white/6 hover:text-foreground"
           }`}
         >
-          <Icons.StarIcon size={14} fill={board.favorite ? "currentColor" : "none"} />
+          <Icons.StarIcon size={15} fill={board.favorite ? "currentColor" : "none"} />
         </button>
       </div>
 
-      <div className="mt-2 text-meta text-muted-foreground">
-        {countTasks(board)} {countTasks(board) === 1 ? "task" : "tasks"} · {board.columns.length}{" "}
-        {board.columns.length === 1 ? "column" : "columns"}
+      <div className="pointer-events-none relative z-10 mt-2 text-meta text-muted-foreground">
+        {tasks} {tasks === 1 ? "task" : "tasks"} · {board.members.length}{" "}
+        {board.members.length === 1 ? "member" : "members"}
       </div>
-      <ColumnStrip board={board} />
 
-      <div className="mt-4 flex items-center justify-between">
-        <AvatarStack users={members.filter(Boolean)} presence={presence} size={20} ringColor="#10131c" />
-        <span className={`flex items-center gap-[6px] text-meta-small font-medium ${fresh ? "text-muted" : "text-muted-foreground"}`}>
-          {fresh && <span className="h-[5px] w-[5px] rounded-full bg-success" aria-hidden />}
+      <div className="pointer-events-none relative z-10">
+        <ColumnPreview board={board} />
+      </div>
+
+      <div className="pointer-events-none relative z-10 mt-auto flex items-center justify-between gap-3 pt-4">
+        <AvatarStack users={members} presence={presence} size={21} ringColor="#10131c" />
+        <span
+          className={`flex items-center gap-1.5 text-meta-small font-medium ${
+            fresh ? "text-muted" : "text-muted-foreground"
+          }`}
+        >
+          {fresh && <span className="h-1 w-1 rounded-full bg-success" aria-hidden />}
           Updated <TimeAgo iso={board.updatedAt} />
         </span>
       </div>
@@ -118,46 +121,81 @@ function BoardCard({ board }: { board: Board }) {
   );
 }
 
-function Section({ label, count, children }: { label: string; count: number; children: React.ReactNode }) {
+function NewBoardTile({ onClick }: { onClick: () => void }) {
   return (
-    <section className="pt-7 first:pt-0">
-      <div className="flex items-center gap-2.5">
+    <button
+      type="button"
+      onClick={onClick}
+      className="group flex min-h-[188px] flex-col items-start justify-between rounded-lg border border-dashed border-white/12 bg-white/[0.015] p-4 text-left transition-colors duration-200 hover:border-primary-2/40 hover:bg-primary/[0.04]"
+    >
+      <span className="flex h-10 w-10 items-center justify-center rounded-tag border border-line-soft bg-panel-2 text-muted-foreground transition-colors group-hover:border-primary-2/30 group-hover:text-primary-2">
+        <Icons.PlusIcon size={16} />
+      </span>
+      <span>
+        <span className="block text-title font-semibold">New board</span>
+        <span className="mt-1 block text-meta text-muted-foreground">Start from a template or blank board.</span>
+      </span>
+    </button>
+  );
+}
+
+function Section({
+  label,
+  count,
+  children,
+}: {
+  label: string;
+  count: number;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="pt-8 first:pt-0">
+      <div className="mb-3.5 flex items-center gap-2.5">
         <h2 className="text-headline">{label}</h2>
-        <span className="rounded-full border border-line bg-panel-2 px-[8px] py-[1.5px] text-meta-small font-semibold text-muted-foreground">
+        <span className="rounded-full border border-line bg-panel-2 px-2 py-0.5 text-meta-small font-semibold text-muted-foreground">
           {count}
         </span>
       </div>
-      <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(248px,1fr))] gap-3.5">{children}</div>
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">{children}</div>
     </section>
   );
 }
 
 export function BoardsHome() {
   const router = useRouter();
-  const { data: boards = [], isLoading, isError } = useBoards();
-  const createBoard = useCreateBoard();
-  const [showTemplatePicker, setShowTemplatePicker] = useState(true);
+  const { data: boards = [], isLoading, isError, refetch } = useBoards();
+  const [showTemplatePicker, setShowTemplatePicker] = useState(false);
 
   const bySection = useMemo(
     () =>
-      SECTIONS.map((s) => ({
-        ...s,
-        boards: boards.filter((b) => b.status === s.key),
+      SECTIONS.map((section) => ({
+        ...section,
+        boards: boards.filter((board) => board.status === section.key),
       })),
     [boards]
   );
 
+  const activeBoards = boards.filter((board) => board.status === "active");
+  const activeTaskCount = activeBoards.reduce((total, board) => total + countTasks(board), 0);
+  const visible = bySection.filter((section) => section.boards.length > 0);
+
+  const templatePicker = showTemplatePicker ? (
+    <TemplatePicker
+      onClose={() => setShowTemplatePicker(false)}
+      onTemplateSelected={(boardId: string) => router.push(`/dashboard/boards/${boardId}`)}
+    />
+  ) : null;
+
   if (isLoading) {
     return (
-      <div className="relative p-6">
+      <div className="relative min-h-[70dvh] overflow-hidden p-6">
         <div className="globe-glow-primary" aria-hidden />
         <div className="globe-glow-secondary" aria-hidden />
-        <div className="globe-starfield" aria-hidden />
-        <div className="relative z-10">
-          <div className="h-[30px] w-[96px] animate-pulse rounded-[10px] bg-panel-2" />
-          <div className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(248px,1fr))] gap-3.5">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="h-[132px] animate-pulse rounded-[14px] bg-panel-2" />
+        <div className="mx-auto w-full max-w-[1280px]">
+          <div className="h-9 w-40 animate-pulse rounded-badge bg-panel-2" />
+          <div className="mt-7 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div key={index} className="h-[188px] animate-pulse rounded-lg bg-panel-2" />
             ))}
           </div>
         </div>
@@ -167,104 +205,85 @@ export function BoardsHome() {
 
   if (isError) {
     return (
-      <div className="relative flex min-h-[70dvh] flex-col items-center justify-center p-6 text-center">
+      <div className="relative flex min-h-[70dvh] flex-col items-center justify-center overflow-hidden p-6 text-center">
         <div className="globe-glow-primary" aria-hidden />
         <div className="globe-glow-secondary" aria-hidden />
-        <div className="globe-starfield" aria-hidden />
-        <div className="relative z-10">
-          <span className="flex h-14 w-14 items-center justify-center rounded-[14px] bg-panel-2 text-muted-foreground">
+        <div className="relative z-10 flex max-w-[340px] flex-col items-center">
+          <span className="flex h-14 w-14 items-center justify-center rounded-lg bg-panel-2 text-muted-foreground">
             <Icons.BoardIcon size={24} />
           </span>
           <h1 className="mt-5 text-stub-heading">Unable to load boards</h1>
-          <p className="mt-2 max-w-[300px] text-body leading-relaxed text-muted">
-            Could not fetch your boards from the server. Please try again later.
+          <p className="mt-2 text-body leading-relaxed text-muted">
+            Could not fetch your boards from the server. Check your connection and try again.
           </p>
-          <button
-            type="button"
-            onClick={() => createBoard.mutate("New Board")}
-            className="mt-6 inline-flex items-center gap-2 rounded-[10px] bg-gradient-to-br from-[#5b76ff] to-[#3f56e8] px-5 py-[11px] text-[14.5px] font-bold text-white shadow-button transition-all duration-150 hover:-translate-y-px hover:shadow-[0_10px_28px_rgba(63,90,255,0.5)]"
-          >
-            <Icons.PlusIcon size={15} />
-            Create your first board
-          </button>
+          <Button className="mt-6" onClick={() => void refetch()}>
+            Try again
+          </Button>
         </div>
       </div>
     );
   }
 
-  const total = boards.length;
-  const activeCount = boards.filter((b) => b.status === "active").length;
-  const visible = bySection.filter((s) => s.boards.length > 0);
-
-  if (total === 0) {
+  if (boards.length === 0) {
     return (
-      <div className="relative flex min-h-[70dvh] flex-col items-center justify-center p-6">
+      <div className="relative flex min-h-[70dvh] flex-col items-center justify-center overflow-hidden p-6">
         <div className="globe-glow-primary" aria-hidden />
         <div className="globe-glow-secondary" aria-hidden />
-        <div className="globe-starfield" aria-hidden />
-        <div className="relative flex flex-col items-center text-center z-10">
-          <span className="flex h-14 w-14 items-center justify-center rounded-[14px] bg-panel-2 text-muted-foreground">
+        <div className="relative z-10 flex max-w-[360px] flex-col items-center text-center">
+          <span className="flex h-14 w-14 items-center justify-center rounded-lg bg-panel-2 text-muted-foreground">
             <Icons.BoardIcon size={24} />
           </span>
           <h1 className="mt-5 text-stub-heading">No boards yet</h1>
-          <p className="mt-2 max-w-[300px] text-body leading-relaxed text-muted">
+          <p className="mt-2 text-body leading-relaxed text-muted">
             Boards are where your team works in real time. Create one to get started.
           </p>
-          {showTemplatePicker ? (
-            <TemplatePicker
-              onClose={() => setShowTemplatePicker(false)}
-              onTemplateSelected={(boardId: string) => router.push(`/dashboard/boards/${boardId}`)}
-            />
-          ) : (
-            <button
-              type="button"
-              onClick={() => setShowTemplatePicker(true)}
-              disabled={createBoard.isPending}
-              className="mt-6 inline-flex items-center gap-2 rounded-[10px] bg-gradient-to-br from-[#5b76ff] to-[#3f56e8] px-5 py-[11px] text-[14.5px] font-bold text-white shadow-button transition-all duration-150 hover:-translate-y-px hover:shadow-[0_10px_28px_rgba(63,90,255,0.5)]"
-            >
-              <Icons.PlusIcon size={15} />
-              Create your first board
-            </button>
-          )}
+          <Button
+            className="mt-6"
+            icon={<Icons.PlusIcon size={15} />}
+            iconPosition="left"
+            onClick={() => setShowTemplatePicker(true)}
+          >
+            Create your first board
+          </Button>
         </div>
+        {templatePicker}
       </div>
     );
   }
 
   return (
-    <div className="relative p-6 pb-10">
+    <div className="relative min-h-full overflow-hidden">
       <div className="globe-glow-primary" aria-hidden />
       <div className="globe-glow-secondary" aria-hidden />
-      <div className="globe-starfield" aria-hidden />
-      <div className="relative z-10">
-        <header className="mb-8">
-          <div className="flex flex-col gap-1.5 md:flex-row md:items-center md:justify-between">
-            <div className="flex flex-col gap-1.5">
-              <h1 className="text-stub-heading">Boards</h1>
-              <p className="text-body text-muted-foreground">
-                {total} {total === 1 ? "workspace" : "workspaces"} · {activeCount} active
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowTemplatePicker(true)}
-              disabled={createBoard.isPending}
-              className="inline-flex items-center gap-2 rounded-[10px] bg-gradient-to-br from-[#5b76ff] to-[#3f56e8] px-4 py-[10px] text-[14.5px] font-bold text-white shadow-button transition-all duration-150 hover:-translate-y-px hover:shadow-[0_8px_24px_rgba(63,90,255,0.45)] self-start md:self-end"
-            >
-              <Icons.PlusIcon size={15} />
-              New board
-            </button>
+      <div className="relative z-10 mx-auto w-full max-w-[1280px] px-6 pt-7 pb-12">
+        <header className="mb-7 flex flex-col gap-4 border-b border-line-soft pb-6 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="text-stub-heading">Boards</h1>
+            <p className="mt-1.5 text-label text-muted-foreground">
+              {activeBoards.length} active {activeBoards.length === 1 ? "board" : "boards"} ·{" "}
+              {activeTaskCount} {activeTaskCount === 1 ? "task" : "tasks"}
+            </p>
           </div>
+          <Button
+            className="self-start sm:self-auto"
+            icon={<Icons.PlusIcon size={15} />}
+            iconPosition="left"
+            onClick={() => setShowTemplatePicker(true)}
+          >
+            New board
+          </Button>
         </header>
 
-        {visible.map((s) => (
-          <Section key={s.key} label={s.label} count={s.boards.length}>
-            {s.boards.map((b) => (
-              <BoardCard key={b.id} board={b} />
+        {visible.map((section, index) => (
+          <Section key={section.key} label={section.label} count={section.boards.length}>
+            {section.boards.map((board) => (
+              <BoardCard key={board.id} board={board} />
             ))}
+            {index === 0 && <NewBoardTile onClick={() => setShowTemplatePicker(true)} />}
           </Section>
         ))}
       </div>
+      {templatePicker}
     </div>
   );
 }

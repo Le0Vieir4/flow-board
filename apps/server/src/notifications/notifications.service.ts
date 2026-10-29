@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { and, eq, desc } from "drizzle-orm";
 import { db } from "../db";
 import { notifications, users } from "../db/schema";
+import { realtimeHub } from "../realtime/hub";
 import type { User } from "@flow/shared";
 
 export type NotificationKind = "moved" | "created" | "assigned" | "comment" | "mention";
@@ -60,6 +61,12 @@ export class NotificationsService {
       taskTitle: input.taskTitle ?? null,
       columnName: input.columnName ?? null,
     });
+
+    realtimeHub.publishToUser(input.userId, {
+      type: "notification.created",
+      boardId: input.boardId,
+      kind: input.kind,
+    });
   }
 
   async findAll(userId: string): Promise<NotificationDetail[]> {
@@ -70,7 +77,9 @@ export class NotificationsService {
       .orderBy(desc(notifications.createdAt));
 
     const actorIds = [...new Set(rows.map((r) => r.actorId))];
-    const actors = await db.select().from(users).where(and(...actorIds.map((id) => eq(users.id, id))));
+    const actors = actorIds.length
+      ? await db.select().from(users).where(and(...actorIds.map((id) => eq(users.id, id))))
+      : [];
     const actorById = new Map(actors.map((a) => [a.id, a]));
 
     return rows.map((row) => mapNotification(row, actorById.get(row.actorId)!));

@@ -293,3 +293,25 @@ body {
 @utility h-chip-sm {
   height: var(--chip-height-sm);
 }
+
+@utility text-card-title {
+  font-size: 0.78125rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+@utility w-sidebar {
+  width: var(--sidebar-width);
+}
+
+@utility w-drawer {
+  width: var(--drawer-width);
+}
+
+@utility h-header-height {
+  height: var(--header-height);
+}
+
+@utility h-board-header-height {
+  height: var(--board-header-height);
+}

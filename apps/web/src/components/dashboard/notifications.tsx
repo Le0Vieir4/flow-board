@@ -71,10 +71,6 @@ function Row({ n }: { n: NotificationMessage }) {
   const markRead = useMarkRead();
   const { data: board } = useBoard(n.boardId);
 
-  function actorName() {
-    return n.actorId ? "You" : "Someone";
-  }
-
   return (
     <div
       role="link"
@@ -107,7 +103,7 @@ function Row({ n }: { n: NotificationMessage }) {
       </div>
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-1 text-label leading-relaxed">
-          <span className={`font-semibold ${n.read ? "text-muted" : "text-foreground"}`}>{actorName()}</span>
+          <span className={`font-semibold ${n.read ? "text-muted" : "text-foreground"}`}>{n.actorName || "Someone"}</span>
           <span className={n.read ? "text-muted" : "text-label"}>
             <Message n={n} />
           </span>

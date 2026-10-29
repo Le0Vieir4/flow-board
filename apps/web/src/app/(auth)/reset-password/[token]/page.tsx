@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ResetPasswordForm } from "@/components/auth/reset-password-form";
-import { trpcFetch } from "@/lib/api";
 
 export const metadata: Metadata = {
   title: "Reset password — FlowBoard",
@@ -9,22 +8,14 @@ export const metadata: Metadata = {
 };
 
 export default async function ResetPasswordPage({
-  searchParams,
+  params,
 }: {
-  searchParams: Promise<{ token?: string }>;
+  params: Promise<{ token: string }>;
 }) {
-  const { token } = await searchParams;
+  const { token } = await params;
 
   if (!token) {
     notFound();
-  }
-
-  // Verify the token exists by calling the server
-  try {
-    await trpcFetch("auth.verify-email", { token });
-  } catch {
-    // Token may be a password reset token, not email verification - that's fine
-    // The form submission will validate it
   }
 
   return <ResetPasswordForm token={token} />;

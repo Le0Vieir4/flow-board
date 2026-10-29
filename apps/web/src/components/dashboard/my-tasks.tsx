@@ -25,7 +25,7 @@ function dateKey(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-function dueLabel(due?: string, today?: string): { text: string; overdue: boolean } | undefined {
+function dueLabel(due?: string | null, today?: string): { text: string; overdue: boolean } | undefined {
   if (!due) return undefined;
   const day = today ?? dateKey(new Date());
   const pretty = new Date(due).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -35,10 +35,10 @@ function dueLabel(due?: string, today?: string): { text: string; overdue: boolea
 }
 
 const BUCKETS = [
-  { key: "overdue", label: "Overdue", match: (due?: string, today?: string) => !!due && due < (today ?? dateKey(new Date())) },
-  { key: "today", label: "Today", match: (due?: string, today?: string) => due === (today ?? dateKey(new Date())) },
-  { key: "upcoming", label: "Upcoming", match: (due?: string, today?: string) => !!due && due > (today ?? dateKey(new Date())) },
-  { key: "someday", label: "No due date", match: (due?: string) => !due },
+  { key: "overdue", label: "Overdue", match: (due?: string | null, today?: string) => !!due && due < (today ?? dateKey(new Date())) },
+  { key: "today", label: "Today", match: (due?: string | null, today?: string) => due === (today ?? dateKey(new Date())) },
+  { key: "upcoming", label: "Upcoming", match: (due?: string | null, today?: string) => !!due && due > (today ?? dateKey(new Date())) },
+  { key: "someday", label: "No due date", match: (due?: string | null) => !due },
 ] as const;
 
 function TaskRow({ entry, userMap }: { entry: Entry; userMap: Record<string, { id: string; name: string; color: string }> }) {

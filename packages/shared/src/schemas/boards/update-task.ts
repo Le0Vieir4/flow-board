@@ -4,9 +4,9 @@ import { TagType } from "./task"
 export const UpdateTask = z.object({
   title: z.string().min(1).max(200).optional(),
   description: z.string().max(2000).optional().nullable(),
-  tag: TagType.optional(),
+  tag: TagType.nullable().optional(),
   assignees: z.array(z.string().uuid()).optional(),
-  dueDate: z.string().datetime().optional().nullable(),
+  dueDate: z.iso.date().optional().nullable(),
   position: z.number().int().optional(),
 })
 

@@ -4,6 +4,7 @@ import { db } from "../db";
 import { requireBoardMember } from "../common/board-access";
 import { BoardStatus } from "@flow/shared";
 import { boards, boardMembers, boardColumns, tasks, taskAssignees, taskChecklists, comments } from "../db/schema";
+import { realtimeHub } from "../realtime/hub";
 
 export interface TaskComment {
   id: string;
@@ -248,6 +249,12 @@ export class BoardsService {
 
     const [board] = await db.update(boards).set(values).where(eq(boards.id, boardId)).returning();
     if (!board) throw new NotFoundException("Board not found");
+    realtimeHub.publishToBoard(board.id, {
+      type: "board.changed",
+      boardId: board.id,
+      reason: "board.updated",
+      actorId: userId,
+    });
     return this.loadBoardDetail(board.id);
   }
 

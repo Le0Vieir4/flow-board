@@ -18,6 +18,9 @@ COPY tooling/eslint ./tooling/eslint
 COPY apps/server ./apps/server
 COPY apps/web ./apps/web
 
+# pnpm v12 links approved dependency skills into an agent directory
+RUN mkdir -p .opencode/skills
+
 # Install ALL deps (including dev)
 RUN pnpm install --frozen-lockfile
 

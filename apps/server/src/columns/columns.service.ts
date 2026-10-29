@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../db";
 import { nextPosition, requireBoardMember } from "../common/board-access";
 import { boardColumns } from "../db/schema";
+import { realtimeHub } from "../realtime/hub";
 
 export interface ColumnDetail {
   id: string;
@@ -32,6 +33,12 @@ export class ColumnsService {
       .insert(boardColumns)
       .values({ boardId, name, position } as typeof boardColumns.$inferInsert)
       .returning();
+    realtimeHub.publishToBoard(boardId, {
+      type: "board.changed",
+      boardId,
+      reason: "column.created",
+      actorId: userId,
+    });
     return { id: created.id, boardId: created.boardId, name: created.name, position: created.position };
   }
 
@@ -45,6 +52,12 @@ export class ColumnsService {
       .where(eq(boardColumns.id, columnId))
       .returning();
     if (!updated) throw new NotFoundException("Column not found");
+    realtimeHub.publishToBoard(column.boardId, {
+      type: "board.changed",
+      boardId: column.boardId,
+      reason: "column.updated",
+      actorId: userId,
+    });
     return { id: updated.id, boardId: updated.boardId, name: updated.name, position: updated.position };
   }
 
@@ -52,5 +65,11 @@ export class ColumnsService {
     const column = await this.getColumn(columnId);
     await requireBoardMember(column.boardId, userId);
     await db.delete(boardColumns).where(eq(boardColumns.id, columnId));
+    realtimeHub.publishToBoard(column.boardId, {
+      type: "board.changed",
+      boardId: column.boardId,
+      reason: "column.deleted",
+      actorId: userId,
+    });
   }
 }

@@ -25,7 +25,6 @@ function PinnedBoardItem({
 
   return (
     <Link
-      key={board.id}
       href={`/dashboard/boards/${board.id}`}
       onClick={onNavigate}
       className={`group flex items-center gap-[10px] rounded-md px-3 py-[6px] text-label ${
@@ -72,7 +71,7 @@ export function SidebarContent({
         <Link
           href="/dashboard"
           onClick={onNavigate}
-          className={`flex items-center gap-[10px] rounded-md px-3 py-[8px] text-base font-medium transition-colors ${
+          className={`flex items-center gap-[10px] rounded-md px-3 py-[8px] text-title font-medium transition-colors ${
             isActive("/dashboard")
               ? "bg-primary/15 text-primary-2"
               : "text-muted-foreground hover:bg-white/4 hover:text-foreground"
@@ -84,7 +83,7 @@ export function SidebarContent({
         <Link
           href="/tasks"
           onClick={onNavigate}
-          className={`flex items-center gap-[10px] rounded-md px-3 py-[8px] text-base font-medium transition-colors ${
+          className={`flex items-center gap-[10px] rounded-md px-3 py-[8px] text-title font-medium transition-colors ${
             isActive("/tasks")
               ? "bg-primary/15 text-primary-2"
               : "text-muted-foreground hover:bg-white/4 hover:text-foreground"
@@ -96,7 +95,7 @@ export function SidebarContent({
         <Link
           href="/notifications"
           onClick={onNavigate}
-          className={`flex items-center gap-[10px] rounded-md px-3 py-[8px] text-base font-medium transition-colors relative ${
+          className={`flex items-center gap-[10px] rounded-md px-3 py-[8px] text-title font-medium transition-colors relative ${
             isActive("/notifications")
               ? "bg-primary/15 text-primary-2"
               : "text-muted-foreground hover:bg-white/4 hover:text-foreground"
@@ -118,7 +117,10 @@ export function SidebarContent({
           <PinnedBoardItem key={b.id} board={b} activeBoardId={activeBoardId} onNavigate={onNavigate} />
         ))}
         {pinned.length === 0 && (
-          <div className="px-3 py-[6px] text-meta text-muted-foreground">Star a board to pin it here.</div>
+          <div className="flex items-center gap-2 px-3 py-1.5 text-meta text-muted-foreground/80">
+            <Icons.StarIcon size={12} className="flex-shrink-0" />
+            Star a board to keep it close.
+          </div>
         )}
         <div className="pt-[2px]">
           <AddBoardLink
@@ -137,7 +139,9 @@ export function SidebarContent({
           <Avatar user={{ id: displayUser?.id ?? "", name: displayUser?.name ?? "User", color: displayUser?.color ?? "#4f6bff" }} size={28} ringColor="var(--color-panel)" />
           <div className="min-w-0 flex-1">
             <div className="truncate text-label font-semibold">{displayUser?.name ?? "User"}</div>
-            <div className="text-meta-small text-muted-foreground">Demo workspace</div>
+            <div className="truncate text-meta-small text-muted-foreground" title={displayUser?.email}>
+              {displayUser?.email ?? "Workspace"}
+            </div>
           </div>
           <form action={async () => {
             await logoutUser();

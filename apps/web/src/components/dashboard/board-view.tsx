@@ -6,8 +6,11 @@ import { useRouter } from "next/navigation";
 import { useBoard, useUpdateBoard, useAddColumn, useDeleteBoard, useDuplicateBoard, useMoveTask, useAddMember } from "@/hooks/queries/boards";
 import { usePresence } from "@/lib/boards-store";
 import { useUsers } from "@/hooks/queries/users";
-import { useRealtime, useRealtimeStatus, announceTaskMove } from "@/hooks/useRealtime";
+import { useAuth } from "@/hooks/useAuth";
+import { useRealtime, useRealtimeStatus } from "@/hooks/useRealtime";
 import { useClickOutside } from "@/hooks/useClickOutside";
+import { trpcClient } from "@/lib/trpc/client";
+import { pushToast } from "@/lib/toast-store";
 import { BoardColumn } from "./column";
 import { TaskModal } from "./task-modal";
 import { TimeAgo } from "./time-ago";
@@ -27,6 +30,7 @@ export function BoardView({ boardId }: { boardId: string }) {
   useRealtime(boardId);
 
   const router = useRouter();
+  const { user } = useAuth();
   const updateBoard = useUpdateBoard(boardId);
   const addColumn = useAddColumn(boardId);
   const deleteBoard = useDeleteBoard();
@@ -45,10 +49,15 @@ export function BoardView({ boardId }: { boardId: string }) {
   const [boardMenuAnchor, setBoardMenuAnchor] = useState<{ left: number; top: number; right: number } | null>(null);
   const [addMemberOpen, setAddMemberOpen] = useState(false);
   const [addMemberInput, setAddMemberInput] = useState("");
+  const [shareCreating, setShareCreating] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
+  const inviteTriggerRef = useRef<HTMLDivElement>(null);
+  const invitePopoverRef = useRef<HTMLDivElement>(null);
+  const [inviteAnchor, setInviteAnchor] = useState<{ left: number; top: number; right: number } | null>(null);
 
   useClickOutside(boardMenuOpen, () => setBoardMenuOpen(false), menuRef, triggerRef);
+  useClickOutside(addMemberOpen, () => setAddMemberOpen(false), inviteTriggerRef, invitePopoverRef);
 
   const usersQuery = useUsers(board?.members ?? []);
   const members = useMemo(() => {
@@ -90,9 +99,7 @@ export function BoardView({ boardId }: { boardId: string }) {
 
   function dropTask(columnId: string) {
     if (draggingTaskId == null) return;
-    if (dragOverColumn === columnId) return;
     moveTask.mutate({ boardId: current.id, taskId: draggingTaskId, toColumnId: columnId });
-    announceTaskMove(current.id, draggingTaskId, columnId);
   }
 
   function commitBoardName() {
@@ -106,6 +113,20 @@ export function BoardView({ boardId }: { boardId: string }) {
     if (name) addColumn.mutate(name);
     setColumnDraft("");
     setAddingColumn(false);
+  }
+
+  function submitInvite() {
+    const target = addMemberInput.trim();
+    if (!target) return;
+    addMember.mutate(target, {
+      onSuccess: () => {
+        setAddMemberOpen(false);
+        setAddMemberInput("");
+      },
+      onError: (err) => {
+        pushToast({ title: "Could not add member", body: err.message, time: "Just now" });
+      },
+    });
   }
 
   function toggleFavorite() {
@@ -130,116 +151,197 @@ export function BoardView({ boardId }: { boardId: string }) {
     });
   }
 
+  async function handleShare() {
+    if (shareCreating) return;
+    setShareCreating(true);
+    try {
+      const { token } = await trpcClient.shares.create.mutate({ boardId: current.id });
+      const url = `${window.location.origin}/s/${token}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        pushToast({
+          title: "Share link copied",
+          body: "Anyone with the link can view this board read-only.",
+          time: "Just now",
+        });
+      } catch {
+        pushToast({ title: "Share link created", body: url, time: "Just now" });
+      }
+    } catch (err) {
+      pushToast({
+        title: "Could not create share link",
+        body: err instanceof Error ? err.message : "Try again.",
+        time: "Just now",
+      });
+    } finally {
+      setShareCreating(false);
+      setBoardMenuOpen(false);
+    }
+  }
+
+  const taskCount = board.columns.reduce((total, column) => total + column.tasks.length, 0);
+
   return (
-    <div className="flex h-dvh flex-col max-[899px]:h-[calc(100dvh-var(--header-height))]">
-      <header className="flex h-board-header-height flex-shrink-0 items-center justify-between gap-3 border-b border-line-soft px-6">
+    <div className="relative flex h-dvh flex-col overflow-hidden max-[899px]:h-[calc(100dvh-var(--header-height))]">
+      <div className="globe-glow-primary opacity-25" aria-hidden />
+
+      <header className="relative z-10 flex h-board-header-height flex-shrink-0 items-center justify-between gap-3 border-b border-line-soft px-6">
         <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-meta font-medium">
           <Link
-          href="/dashboard"
-          className="flex-shrink-0 text-muted-foreground hover:text-foreground"
-        >
-          Dashboard
-        </Link>
-          <Icons.ChevronRightIcon size={13} className="flex-shrink-0 text-muted-foreground/60" />
-          <span className="truncate text-muted">{board.name}</span>
+            href="/dashboard"
+            className="flex-shrink-0 text-muted-foreground hover:text-foreground"
+          >
+            Dashboard
+          </Link>
+          <Icons.ChevronRightIcon size={13} className="flex-shrink-0 text-muted-foreground/60 hidden min-[720px]:inline" />
+          <span className="truncate text-muted hidden min-[720px]:inline">{board.name}</span>
         </nav>
-        <div className="flex items-center gap-2">
-          <Chip
-            variant="default"
-            icon={<StatusDot status={status} />}
-            className="text-meta"
-          >
-            {status === "live" ? "Live" : status === "connecting" ? "Connecting" : "Offline demo"}
+
+        <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1 hidden min-[720px]:flex" role="group" aria-label="Board view">
+            <Chip variant="active" icon={<Icons.GridIcon size={14} />} aria-label="Board view">
+              Board
+            </Chip>
+            <Chip
+              variant="ghost"
+              icon={<Icons.ListIcon size={14} />}
+              onClick={() => router.push(`/dashboard/boards/${board.id}/list`)}
+              className="hidden min-[720px]:flex"
+              aria-label="List view"
+            >
+              List
+            </Chip>
+            <Chip
+              variant="ghost"
+              icon={<Icons.CalendarIcon size={14} />}
+              onClick={() => router.push(`/dashboard/boards/${board.id}/calendar`)}
+              className="hidden min-[720px]:flex"
+              aria-label="Calendar view"
+            >
+              Calendar
+            </Chip>
+          </div>
+
+          <span className="h-5 w-px bg-line hidden min-[720px]:block" aria-hidden />
+
+          <Chip variant="ghost" icon={<StatusDot status={status} />} className="text-meta">
+            <span className="hidden min-[720px]:inline">
+              {status === "live" ? "Live" : status === "connecting" ? "Connecting" : "Offline"}
+            </span>
           </Chip>
-          <Chip
-            variant="default"
-            icon={<Icons.InviteIcon size={15} />}
-            onClick={() => setAddMemberOpen(true)}
-          >
-            Invite
-          </Chip>
-          {addMemberOpen && (
-            <div className="flex items-center gap-2">
-              <input
-                autoFocus
-                value={addMemberInput}
-                onChange={(e) => setAddMemberInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    if (addMemberInput.trim()) {
-                      addMember.mutate(addMemberInput.trim(), {
-                        onSuccess: () => {
-                          setAddMemberOpen(false);
-                          setAddMemberInput("");
-                        },
-                      });
-                    }
-                  }
-                  if (e.key === "Escape") {
-                    setAddMemberOpen(false);
-                    setAddMemberInput("");
-                  }
-                }}
-                placeholder="User ID or email"
-                aria-label="Invite member"
-                className="rounded-badge border border-line bg-field px-2 py-1 text-label placeholder:text-muted-foreground focus:border-primary-2/60 focus:outline-none w-[140px]"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (addMemberInput.trim()) {
-                    addMember.mutate(addMemberInput.trim(), {
-                      onSuccess: () => {
+          {board.ownerId === user?.id && (
+            <>
+              <div ref={inviteTriggerRef}>
+                <Chip
+                  variant="default"
+                  icon={<Icons.InviteIcon size={15} />}
+                  onClick={(event) => {
+                    setBoardMenuOpen(false);
+                    const r = (event.currentTarget as HTMLElement).getBoundingClientRect();
+                    setInviteAnchor({ left: r.left, top: r.top, right: r.right });
+                    setAddMemberOpen(true);
+                  }}
+                >
+                  <span className="hidden min-[720px]:inline">Invite</span>
+                </Chip>
+              </div>
+              {addMemberOpen && window.innerWidth < 720 && inviteAnchor && (
+                <div
+                  ref={invitePopoverRef}
+                  className="fixed z-50 w-[220px] rounded-lg border border-line bg-panel-2 p-1.5 shadow-dropdown"
+                  style={{
+                    left: Math.max(8, inviteAnchor.right - 220),
+                    top: Math.max(8, inviteAnchor.top + 8),
+                  }}
+                >
+                  <input
+                    autoFocus
+                    value={addMemberInput}
+                    onChange={(e) => setAddMemberInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        submitInvite();
+                      }
+                      if (e.key === "Escape") {
                         setAddMemberOpen(false);
                         setAddMemberInput("");
-                      },
-                    });
-                  }
-                }}
-                disabled={!addMemberInput.trim() || addMember.isPending}
-                className="flex h-7 w-7 items-center justify-center rounded-badge text-muted-foreground hover:bg-white/6 hover:text-foreground disabled:opacity-40"
-              >
-                <Icons.PlusIcon size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAddMemberOpen(false);
-                  setAddMemberInput("");
-                }}
-                className="flex h-7 w-7 items-center justify-center rounded-badge text-muted-foreground hover:bg-white/6 hover:text-foreground"
-              >
-                <Icons.CloseIcon size={13} />
-              </button>
-            </div>
+                      }
+                    }}
+                    placeholder="User ID or email"
+                    aria-label="Invite member"
+                    className="w-full rounded-badge border border-line bg-field px-2 py-1 text-label placeholder:text-muted-foreground focus:border-primary-2/60 focus:outline-none"
+                  />
+                  <div className="mt-1 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={submitInvite}
+                      disabled={!addMemberInput.trim() || addMember.isPending}
+                      className="flex-1 rounded-badge bg-primary px-3 py-1.5 text-meta font-semibold text-white transition-colors duration-150 disabled:opacity-40"
+                    >
+                      Add
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddMemberOpen(false);
+                        setAddMemberInput("");
+                      }}
+                      className="flex h-7 w-7 items-center justify-center rounded-badge text-muted-foreground hover:bg-white/6 hover:text-foreground"
+                    >
+                      <Icons.CloseIcon size={13} />
+                    </button>
+                  </div>
+                </div>
+              )}
+              {addMemberOpen && window.innerWidth >= 720 && (
+                <div className="flex items-center gap-2">
+                  <input
+                    autoFocus
+                    value={addMemberInput}
+                    onChange={(e) => setAddMemberInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        submitInvite();
+                      }
+                      if (e.key === "Escape") {
+                        setAddMemberOpen(false);
+                        setAddMemberInput("");
+                      }
+                    }}
+                    placeholder="User ID or email"
+                    aria-label="Invite member"
+                    className="w-[140px] rounded-badge border border-line bg-field px-2 py-1 text-label placeholder:text-muted-foreground focus:border-primary-2/60 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={submitInvite}
+                    disabled={!addMemberInput.trim() || addMember.isPending}
+                    className="flex h-7 w-7 items-center justify-center rounded-badge text-muted-foreground hover:bg-white/6 hover:text-foreground disabled:opacity-40"
+                  >
+                    <Icons.PlusIcon size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddMemberOpen(false);
+                      setAddMemberInput("");
+                    }}
+                    className="flex h-7 w-7 items-center justify-center rounded-badge text-muted-foreground hover:bg-white/6 hover:text-foreground"
+                  >
+                    <Icons.CloseIcon size={13} />
+                  </button>
+                </div>
+              )}
+            </>
           )}
-          <Chip
-            variant="default"
-            icon={<Icons.ListIcon size={14} />}
-            onClick={() => router.push(`/dashboard/boards/${board.id}/list`)}
-            className="hidden max-[719px]:hidden min-[720px]:flex"
-            aria-label="List view"
-          >
-            List
-          </Chip>
-          <Chip variant="active" icon={<Icons.GridIcon size={14} />} aria-label="Board view">
-            Board
-          </Chip>
-          <Chip
-            variant="default"
-            icon={<Icons.CalendarIcon size={14} />}
-            onClick={() => router.push(`/dashboard/boards/${board.id}/calendar`)}
-            className="hidden max-[719px]:hidden min-[720px]:flex"
-            aria-label="Calendar view"
-          >
-            Calendar
-          </Chip>
+
           <AvatarStack users={members} presence={presence} size={24} />
         </div>
       </header>
 
-      <div className="flex flex-shrink-0 items-center gap-2.5 px-6 pt-5 pb-1">
+      <div className="relative z-10 flex flex-shrink-0 items-center gap-2.5 px-6 pt-5 pb-4">
         {editingName ? (
           <input
             autoFocus
@@ -316,13 +418,14 @@ export function BoardView({ boardId }: { boardId: string }) {
               </button>
               <button
                 type="button"
+                disabled={shareCreating}
                 onClick={() => {
-                  setBoardMenuOpen(false);
+                  void handleShare();
                 }}
-                className="flex w-full items-center gap-2 rounded-badge px-2.5 py-2 text-label font-medium hover:bg-white/6"
+                className="flex w-full items-center gap-2 rounded-badge px-2.5 py-2 text-label font-medium hover:bg-white/6 disabled:opacity-50"
               >
-                <Icons.SettingsIcon size={13} />
-                Settings
+                <Icons.CopyIcon size={13} />
+                {shareCreating ? "Creating link…" : "Copy share link"}
               </button>
               <button
                 type="button"
@@ -351,15 +454,20 @@ export function BoardView({ boardId }: { boardId: string }) {
             </div>
           )}
           </div>
-        <span className="ml-auto flex-shrink-0 text-meta font-medium text-muted-foreground">
-          Updated <TimeAgo iso={board.updatedAt} />
+        <span className="ml-auto hidden flex-shrink-0 items-center gap-2 text-meta-small font-medium text-muted-foreground sm:flex">
+          <span>{taskCount} {taskCount === 1 ? "task" : "tasks"}</span>
+          <span aria-hidden>·</span>
+          <span>{board.columns.length} {board.columns.length === 1 ? "column" : "columns"}</span>
+          <span className="h-3 w-px bg-line" aria-hidden />
+          <span>Updated <TimeAgo iso={board.updatedAt} /></span>
         </span>
       </div>
 
-      <div className="flex min-h-0 flex-1 items-start gap-4 overflow-x-auto px-6 pt-3 pb-8 snap-x snap-mandatory">
+      <div className="relative z-10 flex min-h-0 flex-1 items-stretch gap-4 overflow-x-auto overflow-y-hidden px-6 pt-1 pb-6 snap-x snap-mandatory">
         {board.columns.map((c: import("@flow/shared").Column) => (
           <BoardColumn
             key={c.id}
+            boardId={board.id}
             column={c}
             draggingTaskId={draggingTaskId}
             dragOver={dragOverColumn === c.id}
@@ -380,7 +488,7 @@ export function BoardView({ boardId }: { boardId: string }) {
         ))}
 
         {addingColumn ? (
-          <div className="w-column flex-shrink-0 rounded-lg border border-line bg-field p-2.5">
+          <div className="w-column flex-shrink-0 self-start rounded-lg border border-line bg-field p-2.5">
             <input
               autoFocus
               value={columnDraft}
@@ -405,7 +513,7 @@ export function BoardView({ boardId }: { boardId: string }) {
             type="button"
             disabled={addColumn.isPending}
             onClick={() => setAddingColumn(true)}
-            className="flex w-column flex-shrink-0 items-center justify-center gap-2 rounded-lg border border-dashed border-white/12 py-2 text-label font-semibold text-muted-foreground hover:border-white/22 hover:text-foreground"
+            className="flex w-column flex-shrink-0 items-center justify-center gap-2 self-start rounded-lg border border-dashed border-white/12 bg-white/[0.015] py-2.5 text-label font-semibold text-muted-foreground hover:border-white/22 hover:text-foreground"
           >
             <Icons.PlusIcon size={14} />
             Add column

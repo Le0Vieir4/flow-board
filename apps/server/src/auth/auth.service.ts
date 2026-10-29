@@ -168,7 +168,7 @@ export class AuthService {
       expiresAt: new Date(Date.now() + VERIFICATION_TTL_MS),
     } as typeof verificationTokens.$inferInsert);
 
-    const resetUrl = `${process.env.WEB_URL ?? "http://localhost:3000"}/reset-password?token=${token}`;
+    const resetUrl = `${process.env.WEB_URL ?? "http://localhost:3000"}/reset-password/${token}`;
     await this.emailService.send({
       to: email,
       subject: "Reset your password — FlowBoard",

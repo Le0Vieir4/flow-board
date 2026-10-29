@@ -94,6 +94,18 @@
 - Removed unused sidebar nav component, aligned field radii, and made the GitHub icon inherit its color
 - Verification: `pnpm build`, `pnpm typecheck`, `pnpm lint` pass; `pnpm --filter @flow/server test` passes (44 tests)
 
+### Docker deployment
+- `Dockerfile` adds production multi-stage targets: `server`, `web`, and one-off `migrate`
+- `docker-compose.prod.yml` runs Postgres, migrations, API, and web with health-gated startup
+- Next.js uses `output: "standalone"`; the web image copies only the traced runtime
+- `.env.production.example` documents required production variables; `.dockerignore` excludes secrets and build artifacts
+- Fixed the server crash on startup caused by the Passport namespace import
+- Repaired the Drizzle journal so migrations `0001` through `0004` are applied by `db:migrate`
+- Aligned tRPC auth cookies with OAuth cookies (`HttpOnly`, `SameSite=Lax`, `Secure` in production, token lifetimes)
+- Verified with Docker: clean-volume migrations, API registration/login/session, secure cookies, and web `/` + `/login` render successfully
+- Run development: `docker compose up --build`
+- Run production: copy `.env.production.example` to `.env.production`, set secrets/URLs, then `docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build`
+
 ## Production Readiness Checklist
 - [ ] Database migrations applied (`0000` through `0004`)
 - [ ] `RESEND_API_KEY` set in production environment

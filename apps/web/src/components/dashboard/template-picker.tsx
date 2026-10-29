@@ -1,9 +1,22 @@
 import { useState } from "react";
+import type { TagType } from "@flow/shared";
 import { useCreateBoard } from "@/hooks/queries/boards";
+import { trpcClient } from "@/lib/trpc/client";
 import { Icons } from "@flow/ui/icons";
 import { openNewBoard } from "@/lib/commands";
 
-const TEMPLATE_DEFINITIONS = [
+interface TemplateDefinition {
+  id: string;
+  name: string;
+  description: string;
+  iconName: string;
+  columns: Array<{
+    name: string;
+    sampleTasks: Array<{ title: string; tag: TagType }>;
+  }>;
+}
+
+const TEMPLATE_DEFINITIONS: TemplateDefinition[] = [
   {
     id: "project-sprint",
     name: "Project Sprint",
@@ -116,13 +129,38 @@ function renderTemplateIcon(iconName: string) {
 
 function TemplatePickerContent({ onClose, onTemplateSelected }: { onClose: () => void; onTemplateSelected: (boardId: string) => void }) {
   const createBoard = useCreateBoard();
+  const [error, setError] = useState("");
+  const [creating, setCreating] = useState(false);
 
-  async function handleSelect(template: Record<string, unknown>) {
-    const boardName = template.name as string;
-    await createBoard.mutateAsync(boardName);
+  async function handleSelect(template: TemplateDefinition) {
+    if (creating) return;
+    setCreating(true);
+    setError("");
+    try {
+      const board = await createBoard.mutateAsync(template.name);
+      await Promise.all(board.columns.map((column) => trpcClient.columns.remove.mutate({ id: column.id })));
 
-    onClose();
-    onTemplateSelected("");
+      for (const column of template.columns) {
+        const createdColumn = await trpcClient.columns.create.mutate({
+          boardId: board.id,
+          name: column.name,
+        });
+        for (const task of column.sampleTasks) {
+          await trpcClient.tasks.create.mutate({
+            columnId: createdColumn.id,
+            title: task.title,
+            tag: task.tag,
+          });
+        }
+      }
+
+      onClose();
+      onTemplateSelected(board.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create the board.");
+    } finally {
+      setCreating(false);
+    }
   }
 
   const templateCards = TEMPLATE_DEFINITIONS.map((template) => (
@@ -130,7 +168,9 @@ function TemplatePickerContent({ onClose, onTemplateSelected }: { onClose: () =>
       key={template.id}
       type="button"
       onClick={() => handleSelect(template)}
-      className="group flex flex-col items-start gap-2 rounded-[12px] border border-line bg-panel p-4 text-left transition-all duration-150 hover:border-primary-2/50 hover:bg-primary/10"
+      disabled={creating}
+      aria-busy={creating}
+      className="group flex flex-col items-start gap-2 rounded-[12px] border border-line bg-panel p-4 text-left transition-all duration-150 hover:border-primary-2/50 hover:bg-primary/10 disabled:cursor-wait disabled:opacity-60"
     >
       <div className="flex h-10 w-10 items-center justify-center rounded-[9px] bg-panel-2 text-primary group-hover:bg-primary/20">
         {renderTemplateIcon(template.iconName)}
@@ -164,6 +204,11 @@ function TemplatePickerContent({ onClose, onTemplateSelected }: { onClose: () =>
       <p className="text-body text-muted mb-6">
         Start with a template tailored to your workflow. All columns and sample tasks are fully editable.
       </p>
+      {error ? (
+        <p role="alert" className="mb-4 rounded-badge border border-error/25 bg-error/10 px-3 py-2 text-label text-error">
+          {error}
+        </p>
+      ) : null}
       <div className="grid grid-cols-2 gap-3 mb-4">
         {templateCards}
       </div>
@@ -185,10 +230,6 @@ function TemplatePickerContent({ onClose, onTemplateSelected }: { onClose: () =>
 }
 
 export function TemplatePicker({ onClose, onTemplateSelected }: { onClose: () => void; onTemplateSelected: (boardId: string) => void }) {
-  const [isOpen, setIsOpen] = useState(true);
-
-  if (!isOpen) return null;
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-5">
       <button
@@ -204,7 +245,7 @@ export function TemplatePicker({ onClose, onTemplateSelected }: { onClose: () =>
       >
         <button
           type="button"
-          onClick={() => setIsOpen(false)}
+          onClick={onClose}
           aria-label="Close"
           className="absolute top-4 right-4 z-10 flex h-8 w-8 items-center justify-center rounded-[8px] text-muted-foreground hover:bg-white/[0.06] hover:text-foreground"
         >
@@ -212,7 +253,7 @@ export function TemplatePicker({ onClose, onTemplateSelected }: { onClose: () =>
             <path d="M18 6L6 18M6 6l12 12" />
           </svg>
         </button>
-        <TemplatePickerContent onClose={() => setIsOpen(false)} onTemplateSelected={onTemplateSelected} />
+        <TemplatePickerContent onClose={onClose} onTemplateSelected={onTemplateSelected} />
       </div>
     </div>
   );

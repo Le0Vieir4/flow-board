@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 const ACCESS_COOKIE = "fb_access";
-const PROTECTED_PREFIXES = ["/dashboard", "/tasks", "/notifications"];
+const PROTECTED_PREFIXES = ["/dashboard", "/tasks", "/notifications", "/settings"];
 
 export function proxy(request: NextRequest) {
   const hasAuth = request.cookies.has(ACCESS_COOKIE);

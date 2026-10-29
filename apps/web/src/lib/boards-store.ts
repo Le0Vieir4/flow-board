@@ -42,8 +42,16 @@ export function setPresence(boardId: string, userId: string, online: boolean) {
   emit();
 }
 
-export function applyInboundMove() {
-  // Presence-only store; board mutations flow through tRPC.
+export function setPresenceSnapshot(
+  boardId: string,
+  users: Array<{ userId: string; online: boolean }>,
+) {
+  const next: PresenceMap[string] = {};
+  for (const user of users) {
+    if (user.online) next[user.userId] = true;
+  }
+  presence = { ...presence, [boardId]: next };
+  emit();
 }
 
 export function boardStatus(board: Board): BoardStatus {

@@ -13,19 +13,28 @@ import {
   ResendVerificationRequest,
   ChangePasswordRequest,
 } from "@flow/shared";
-import { AuthService } from "../../auth/auth.service";
+import { AuthService, type TokenPair } from "../../auth/auth.service";
 import { UsersService } from "../../users/users.service";
 import { EmailService } from "../../email/email.service";
-import { ACCESS_COOKIE, REFRESH_COOKIE } from "../../auth/utils";
+import {
+  ACCESS_COOKIE,
+  ACCESS_TTL_MS,
+  REFRESH_COOKIE,
+  REFRESH_TTL_MS,
+  cookieBase,
+} from "../../auth/utils";
 
-function issueSession(ctx: { setCookie: (name: string, value: string, options?: CookieOptions) => void }, tokens: { accessToken: string; refreshToken: string }) {
-  ctx.setCookie(ACCESS_COOKIE, tokens.accessToken);
-  ctx.setCookie(REFRESH_COOKIE, tokens.refreshToken);
+function issueSession(
+  ctx: { setCookie: (name: string, value: string, options?: CookieOptions) => void },
+  tokens: TokenPair,
+) {
+  ctx.setCookie(ACCESS_COOKIE, tokens.accessToken, { ...cookieBase, maxAge: ACCESS_TTL_MS });
+  ctx.setCookie(REFRESH_COOKIE, tokens.refreshToken, { ...cookieBase, maxAge: REFRESH_TTL_MS });
 }
 
 function clearSession(ctx: { clearCookie: (name: string, options?: CookieOptions) => void }) {
-  ctx.clearCookie(ACCESS_COOKIE);
-  ctx.clearCookie(REFRESH_COOKIE);
+  ctx.clearCookie(ACCESS_COOKIE, { path: "/" });
+  ctx.clearCookie(REFRESH_COOKIE, { path: "/" });
 }
 
 const usersService = new UsersService();

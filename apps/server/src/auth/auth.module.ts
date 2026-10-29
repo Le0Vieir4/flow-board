@@ -1,5 +1,5 @@
 import { MiddlewareConsumer, Module, NestModule, OnModuleInit } from "@nestjs/common";
-import * as passport from "passport";
+import passport from "passport";
 import { UsersModule } from "../users/users.module";
 import { EmailModule } from "../email/email.module";
 import { AuthController } from "./auth.controller";

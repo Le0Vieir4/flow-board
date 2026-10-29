@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import type { Column } from "@flow/shared";
 import { useAddTask, useUpdateColumn, useDeleteColumn } from "@/hooks/queries/boards";
 import { TaskCard } from "./task-card";
-import { Chip } from "@flow/ui";
 import { Icons } from "@flow/ui/icons";
 
 export function BoardColumn({
+  boardId,
   column,
   draggingTaskId,
   dragOver,
@@ -18,6 +18,7 @@ export function BoardColumn({
   onDragStart,
   onDragEnd,
 }: {
+  boardId: string;
   column: Column;
   draggingTaskId: number | null;
   dragOver: boolean;
@@ -27,10 +28,10 @@ export function BoardColumn({
   onOpenTask: (taskId: number) => void;
   onDragStart: (taskId: number) => void;
   onDragEnd: () => void;
-  }) {
-  const addTask = useAddTask(column.id);
-  const updateColumn = useUpdateColumn(column.id);
-  const deleteColumn = useDeleteColumn(column.id);
+}) {
+  const addTask = useAddTask(boardId, column.id);
+  const updateColumn = useUpdateColumn(boardId, column.id);
+  const deleteColumn = useDeleteColumn(boardId, column.id);
   const [composing, setComposing] = useState(false);
   const [draft, setDraft] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -80,7 +81,7 @@ export function BoardColumn({
 
   return (
     <section
-      className={`flex w-column flex-shrink-0 flex-col rounded-lg border bg-panel p-2 transition-colors duration-150 snap-start ${
+      className={`flex max-h-full min-h-[22rem] w-column flex-shrink-0 flex-col rounded-lg border bg-panel p-2 transition-colors duration-150 snap-start ${
         dragOver ? "border-2 border-dashed border-primary-2 bg-primary-2/6" : "border-transparent hover:border-line-soft hover:bg-panel-2"
       }`}
       onDragOver={(e) => {
@@ -96,7 +97,7 @@ export function BoardColumn({
         onDrop();
       }}
     >
-      <header className="flex items-center justify-between gap-2 px-2.5 pt-2 pb-2.5">
+      <header className="flex items-center justify-between gap-2 border-b border-line-soft px-2.5 pt-2 pb-2.5">
         {renaming ? (
           <div className="flex items-center gap-2 w-full">
             <input
@@ -134,17 +135,6 @@ export function BoardColumn({
               </span>
             </h3>
             <div className="flex items-center gap-1.5">
-              <Chip
-                variant="default"
-                icon={<Icons.PlusIcon size={13} />}
-                className="text-meta"
-                onClick={() => {
-                  setComposing(true);
-                  setMenuOpen(false);
-                }}
-              >
-                Add column
-              </Chip>
               <div className="relative" ref={menuRef}>
                 <button
                   type="button"
@@ -199,7 +189,7 @@ export function BoardColumn({
         )}
       </header>
 
-      <div className="flex min-h-6 flex-col gap-2 px-1 pb-1">
+      <div className="flex min-h-6 flex-1 flex-col gap-2 overflow-y-auto px-1 pt-2 pb-1">
         {column.tasks.map((t: import("@flow/shared").Task) => (
           <TaskCard
             key={t.id}
@@ -210,15 +200,16 @@ export function BoardColumn({
             onDragEnd={onDragEnd}
           />
         ))}
+        {count === 0 && (
+          <div className={`flex flex-1 items-center justify-center px-4 py-8 text-center text-meta-small transition-colors ${
+            dragOver ? "font-semibold text-primary-2" : "text-muted-foreground/60"
+          }`}>
+            {dragOver ? "Drop cards here" : "No cards yet"}
+          </div>
+        )}
       </div>
 
-      {dragOver && count === 0 && (
-        <div className="m-1 rounded-card border-2 border-dashed border-primary-2/60 p-3 text-center text-meta font-semibold text-primary-2">
-          Drop cards here
-        </div>
-      )}
-
-      <footer className="p-1">
+      <footer className="flex-shrink-0 p-1">
         {composing ? (
           <div className="rounded-card border border-line bg-field p-2">
             <input

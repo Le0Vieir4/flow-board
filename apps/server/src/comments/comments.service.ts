@@ -1,8 +1,11 @@
-import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import { eq, desc } from "drizzle-orm";
 import { db } from "../db";
 import { requireBoardMember } from "../common/board-access";
-import { comments, tasks } from "../db/schema";
+import { comments, taskAssignees, tasks } from "../db/schema";
+import { NotificationsService } from "../notifications/notifications.service";
+import { realtimeHub } from "../realtime/hub";
+import { getUserInfo } from "../realtime/user-info";
 
 export interface CommentDetail {
   id: string;
@@ -32,7 +35,7 @@ export class CommentsService {
   }
 
   async create(input: { taskId: number; userId: string; body: string }): Promise<CommentDetail> {
-    await this.getTaskWithBoardAccess(input.taskId, input.userId);
+    const task = await this.getTaskWithBoardAccess(input.taskId, input.userId);
 
     const [created] = await db
       .insert(comments)
@@ -42,6 +45,38 @@ export class CommentsService {
         body: input.body,
       } as typeof comments.$inferInsert)
       .returning();
+
+    const assignees = await db
+      .select({ userId: taskAssignees.userId })
+      .from(taskAssignees)
+      .where(eq(taskAssignees.taskId, input.taskId));
+    const notifications = new NotificationsService();
+    for (const assignee of assignees) {
+      if (assignee.userId === input.userId) continue;
+      await notifications.create({
+        userId: assignee.userId,
+        kind: "comment",
+        actorId: input.userId,
+        boardId: task.boardId,
+        taskId: task.id,
+        taskLabel: task.label,
+        taskTitle: task.title,
+      });
+    }
+
+    const actor = await getUserInfo(input.userId);
+    realtimeHub.publishToBoard(task.boardId, {
+      type: "comment.created",
+      boardId: task.boardId,
+      taskId: task.id,
+      commentId: created.id,
+      userId: input.userId,
+      userName: actor.name,
+      userColor: actor.color,
+      taskLabel: task.label,
+      body: created.body,
+      at: created.createdAt.toISOString(),
+    });
 
     return mapComment(created);
   }

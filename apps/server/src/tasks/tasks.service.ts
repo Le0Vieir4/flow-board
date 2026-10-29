@@ -3,6 +3,9 @@ import { eq } from "drizzle-orm";
 import { db } from "../db";
 import { nextPosition, requireBoardMember } from "../common/board-access";
 import { boardColumns, tasks, taskAssignees } from "../db/schema";
+import { NotificationsService } from "../notifications/notifications.service";
+import { realtimeHub } from "../realtime/hub";
+import { getUserInfo } from "../realtime/user-info";
 
 export interface TaskDetail {
   id: number;
@@ -47,12 +50,43 @@ export class TasksService {
     return task;
   }
 
+  private async getAssignees(taskId: number): Promise<string[]> {
+    const rows = await db
+      .select({ userId: taskAssignees.userId })
+      .from(taskAssignees)
+      .where(eq(taskAssignees.taskId, taskId));
+    return rows.map((row) => row.userId);
+  }
+
   private async setAssignees(taskId: number, assignees: string[] | undefined) {
     await db.delete(taskAssignees).where(eq(taskAssignees.taskId, taskId));
     if (assignees && assignees.length > 0) {
+      const unique = [...new Set(assignees)];
       await db.insert(taskAssignees).values(
-        assignees.map((userId) => ({ taskId, userId } as typeof taskAssignees.$inferInsert)),
+        unique.map((userId) => ({ taskId, userId } as typeof taskAssignees.$inferInsert)),
       );
+    }
+  }
+
+  private async notifyAssignees(input: {
+    actorId: string;
+    boardId: string;
+    task: { id: number; label: string; title: string };
+    assignees: string[];
+    kind: "assigned" | "created";
+  }): Promise<void> {
+    const notifications = new NotificationsService();
+    for (const userId of input.assignees) {
+      if (userId === input.actorId) continue;
+      await notifications.create({
+        userId,
+        kind: input.kind,
+        actorId: input.actorId,
+        boardId: input.boardId,
+        taskId: input.task.id,
+        taskLabel: input.task.label,
+        taskTitle: input.task.title,
+      });
     }
   }
 
@@ -84,15 +118,29 @@ export class TasksService {
       .returning();
 
     await this.setAssignees(created.id, input.assignees);
-    const assigneeRows = await db
-      .select({ userId: taskAssignees.userId })
-      .from(taskAssignees)
-      .where(eq(taskAssignees.taskId, created.id));
-    return mapTask(created, assigneeRows.map((a) => a.userId));
+    const assignees = await this.getAssignees(created.id);
+
+    realtimeHub.publishToBoard(board.id, {
+      type: "board.changed",
+      boardId: board.id,
+      reason: "task.created",
+      actorId: userId,
+    });
+
+    await this.notifyAssignees({
+      actorId: userId,
+      boardId: board.id,
+      task: created,
+      assignees,
+      kind: "assigned",
+    });
+
+    return mapTask(created, assignees);
   }
 
   async update(taskId: number, userId: string, input: { title?: string; description?: string | null; tag?: string | null; assignees?: string[]; dueDate?: string | null; position?: number }): Promise<TaskDetail> {
     const task = await this.getTaskWithBoardAccess(taskId, userId);
+    const previousAssignees = input.assignees !== undefined ? await this.getAssignees(taskId) : [];
 
     if (input.assignees !== undefined) await this.setAssignees(taskId, input.assignees);
 
@@ -106,16 +154,38 @@ export class TasksService {
     const [updated] = await db.update(tasks).set(values).where(eq(tasks.id, taskId)).returning();
     if (!updated) throw new NotFoundException("Task not found");
 
-    const assigneeRows = await db
-      .select({ userId: taskAssignees.userId })
-      .from(taskAssignees)
-      .where(eq(taskAssignees.taskId, taskId));
-    return mapTask(updated, assigneeRows.map((a) => a.userId));
+    const assignees = await this.getAssignees(taskId);
+    const addedAssignees =
+      input.assignees !== undefined ? assignees.filter((id) => !previousAssignees.includes(id)) : [];
+
+    realtimeHub.publishToBoard(task.boardId, {
+      type: "board.changed",
+      boardId: task.boardId,
+      reason: "task.updated",
+      actorId: userId,
+    });
+
+    await this.notifyAssignees({
+      actorId: userId,
+      boardId: task.boardId,
+      task: updated,
+      assignees: addedAssignees,
+      kind: "assigned",
+    });
+
+    return mapTask(updated, assignees);
   }
 
   async remove(taskId: number, userId: string): Promise<void> {
-    await this.getTaskWithBoardAccess(taskId, userId);
+    const task = await this.getTaskWithBoardAccess(taskId, userId);
     await db.delete(tasks).where(eq(tasks.id, taskId));
+
+    realtimeHub.publishToBoard(task.boardId, {
+      type: "board.changed",
+      boardId: task.boardId,
+      reason: "task.deleted",
+      actorId: userId,
+    });
   }
 
   async move(boardId: string, taskId: number, toColumnId: string, userId: string): Promise<{ from: string; to: string }> {
@@ -133,6 +203,36 @@ export class TasksService {
     const position = nextPosition(toTasks);
 
     await db.update(tasks).set({ columnId: toColumnId, position, updatedAt: new Date() }).where(eq(tasks.id, taskId));
+
+    const assignees = await this.getAssignees(taskId);
+    const notifications = new NotificationsService();
+    for (const assignee of assignees) {
+      if (assignee === userId) continue;
+      await notifications.create({
+        userId: assignee,
+        kind: "moved",
+        actorId: userId,
+        boardId,
+        taskId,
+        taskLabel: task.label,
+        taskTitle: task.title,
+        columnName: toColumn.name,
+      });
+    }
+
+    const actor = await getUserInfo(userId);
+    realtimeHub.publishToBoard(boardId, {
+      type: "task.moved",
+      boardId,
+      taskId,
+      toColumnId,
+      toColumnName: toColumn.name,
+      userId,
+      userName: actor.name,
+      taskLabel: task.label,
+      at: new Date().toISOString(),
+    });
+
     return { from: fromColumn.name, to: toColumn.name };
   }
 }

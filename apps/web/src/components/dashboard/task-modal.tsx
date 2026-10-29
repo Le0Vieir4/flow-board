@@ -6,7 +6,6 @@ import { useUpdateTask, useDeleteTask, useMoveTask, useAddComment, useComments, 
 import { useUsers } from "@/hooks/queries/users";
 import { useAuth } from "@/hooks/useAuth";
 import { useClickOutside } from "@/hooks/useClickOutside";
-import { announceTaskMove } from "@/hooks/useRealtime";
 import { Modal } from "@flow/ui";
 import { Avatar, Button, Chip } from "@flow/ui";
 import { TimeAgo } from "./time-ago";
@@ -37,7 +36,7 @@ function AssigneePicker({ board, task }: { board: Board; task: Task }) {
   const listRef = useRef<HTMLDivElement>(null);
   const usersQuery = useUsers(board.members);
   const members = usersQuery.data ? board.members.map((id) => usersQuery.data[id]).filter(Boolean) : [];
-  const updateTask = useUpdateTask(task.id);
+  const updateTask = useUpdateTask(board.id, task.id);
 
   function toggleOpen() {
     if (!open) {
@@ -133,28 +132,27 @@ export function TaskModal({
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description ?? "");
   const [comment, setComment] = useState("");
-  const updateTask = useUpdateTask(task.id);
-  const deleteTask = useDeleteTask();
+  const updateTask = useUpdateTask(board.id, task.id);
+  const deleteTask = useDeleteTask(board.id);
   const moveTask = useMoveTask();
   const addComment = useAddComment();
   const setChecklist = useSetChecklist();
   const checklist = useChecklist(task.id);
+
+  function toggleChecklist() {
+    const current = checklist.data;
+    setChecklist.mutate({
+      taskId: task.id,
+      done: current ? (current.done >= current.total ? 0 : current.done + 1) : 0,
+      total: current ? current.total : 1,
+    });
+  }
+
   const column = board.columns.find((c: import("@flow/shared").Column) => c.tasks.some((t: import("@flow/shared").Task) => t.id === task.id));
   const assignees = task.assignees.map((id) => userMap[id]).filter(Boolean);
 
   function move(toColumnId: string) {
     moveTask.mutate({ boardId: board.id, taskId: task.id, toColumnId });
-    announceTaskMove(board.id, task.id, toColumnId);
-  }
-
-  function toggleChecklist() {
-    const current = checklist.data;
-    if (!current) return;
-    setChecklist.mutate({
-      taskId: task.id,
-      done: current.done >= current.total ? 0 : current.done + 1,
-      total: current.total,
-    });
   }
 
   function handleAddComment() {
@@ -196,7 +194,7 @@ export function TaskModal({
           <Field label="Tag">
             <select
               value={task.tag ?? ""}
-              onChange={(e) => updateTask.mutate({ tag: (e.target.value || undefined) as TagType | undefined })}
+              onChange={(e) => updateTask.mutate({ tag: (e.target.value || null) as TagType | null })}
               className="w-full rounded-button border border-line bg-field px-3 py-2 text-label font-medium focus:border-primary-2/60 focus:outline-none"
               aria-label="Task tag"
             >
@@ -211,25 +209,30 @@ export function TaskModal({
             <input
               type="date"
               value={task.dueDate ?? ""}
-              onChange={(e) => updateTask.mutate({ dueDate: e.target.value || undefined })}
+              onChange={(e) => updateTask.mutate({ dueDate: e.target.value || null })}
               className="w-full rounded-button border border-line bg-field px-3 py-2 text-label font-medium focus:border-primary-2/60 focus:outline-none [color-scheme:dark]"
               aria-label="Due date"
             />
           </Field>
           <Field label="Checklist">
-            <Chip
-              variant="default"
-              icon={<Icons.ChecklistIcon size={13} />}
-              className="w-full justify-between text-label"
+            <button
+              type="button"
               onClick={toggleChecklist}
-              disabled={!checklist.data}
+              aria-label={checklist.data ? `Checklist ${checklist.data.done} of ${checklist.data.total}` : "Start checklist"}
+              className="w-full flex items-center justify-between gap-2 rounded-badge border border-line bg-field px-3 py-2 text-label hover:bg-white/4 focus:outline-none focus-visible:outline-primary-2"
             >
               <span className="flex items-center gap-2">
                 <Icons.ChecklistIcon size={13} />
-                {checklist.data ? `${checklist.data.done} of ${checklist.data.total}` : "Not started"}
+                {checklist.data ? `${checklist.data.done} of ${checklist.data.total}` : "No checklist"}
               </span>
-              <span className="text-meta font-semibold text-link">Toggle +1</span>
-            </Chip>
+              <span className="text-meta font-semibold text-link">
+                {checklist.data
+                  ? checklist.data.total > 0 && checklist.data.done >= checklist.data.total
+                    ? "Complete"
+                    : "Toggle"
+                  : "Start"}
+              </span>
+            </button>
           </Field>
         </div>
 
@@ -238,7 +241,7 @@ export function TaskModal({
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            onBlur={() => description.trim() !== (task.description ?? "") && updateTask.mutate({ description: description.trim() || undefined })}
+            onBlur={() => description.trim() !== (task.description ?? "") && updateTask.mutate({ description: description.trim() || null })}
             placeholder="Add a description…"
             aria-label="Task description"
             className="min-h-[88px] w-full resize-y rounded-button border border-line bg-field px-3.5 py-2.5 text-label leading-relaxed placeholder:text-muted-foreground focus:border-primary-2/60 focus:outline-none"

@@ -13,10 +13,10 @@ export const Task = z.object({
   id: z.number().int(),
   label: z.string().min(1),
   title: z.string().min(1),
-  description: z.string().optional(),
-  tag: TagType.optional(),
+  description: z.string().nullable().optional(),
+  tag: TagType.nullable().optional(),
   assignees: z.array(z.string()),
-  dueDate: z.string().optional(),
+  dueDate: z.string().nullable().optional(),
   createdAt: z.string(),
   comments: z.array(Comment).optional(),
 })

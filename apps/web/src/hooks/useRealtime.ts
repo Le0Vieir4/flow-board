@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ServerMessage } from "@flow/shared";
-import { applyInboundMove, setPresence } from "@/lib/boards-store";
+import { setPresence, setPresenceSnapshot } from "@/lib/boards-store";
 import { pushToast } from "@/lib/toast-store";
+import { getAuthSnapshot } from "@/hooks/useAuth";
+import { BOARDS_KEY, boardKey } from "@/hooks/queries/boards";
 
 const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000/ws";
 
@@ -18,6 +20,7 @@ let manualClose = false;
 
 let invalidateNotifications: (() => void) | null = null;
 let invalidateComments: ((taskId: number) => void) | null = null;
+let invalidateBoard: ((boardId: string) => void) | null = null;
 
 export function setNotificationsInvalidator(fn: () => void) {
   invalidateNotifications = fn;
@@ -25,6 +28,10 @@ export function setNotificationsInvalidator(fn: () => void) {
 
 export function setCommentsInvalidator(fn: (taskId: number) => void) {
   invalidateComments = fn;
+}
+
+export function setBoardInvalidator(fn: (boardId: string) => void) {
+  invalidateBoard = fn;
 }
 
 const listeners = new Set<() => void>();
@@ -92,31 +99,45 @@ function send(message: Record<string, unknown>) {
 
 function handleInbound(msg: unknown) {
   const m = msg as ServerMessage;
+  const selfId = getAuthSnapshot().user?.id;
   switch (m.type) {
+    case "board.changed":
+      invalidateBoard?.(m.boardId);
+      break;
     case "task.moved":
       if (m.taskId !== undefined && m.toColumnId) {
-        applyInboundMove();
-        pushToast({
-          title: `Task moved to ${m.toColumnName}`,
-          body: m.taskLabel ? `${m.userName ?? "Someone"} · ${m.taskLabel}` : m.userName ?? "Someone",
-          time: "Just now",
-        });
+        invalidateBoard?.(m.boardId);
+        if (!m.userId || m.userId !== selfId) {
+          pushToast({
+            title: `Moved to ${m.toColumnName ?? "another column"}`,
+            body: `${m.userName ?? "Someone"} moved ${m.taskLabel ?? "a task"}`,
+            time: "Just now",
+          });
+        }
         invalidateNotifications?.();
       }
       break;
     case "comment.created":
       if (m.taskId !== undefined && m.body) {
         invalidateComments?.(m.taskId);
-        pushToast({
-          title: `New comment on ${m.taskId}`,
-          body: `${m.userName ?? "Someone"} commented`,
-          time: "Just now",
-          userColor: m.userColor,
-        });
+        if (!m.userId || m.userId !== selfId) {
+          pushToast({
+            title: `New comment on ${m.taskLabel ?? "a task"}`,
+            body: `${m.userName ?? "Someone"}: ${m.body}`,
+            time: "Just now",
+            userColor: m.userColor,
+          });
+        }
       }
+      break;
+    case "notification.created":
+      invalidateNotifications?.();
       break;
     case "presence":
       if (m.userId) setPresence(m.boardId, m.userId, !!m.online);
+      break;
+    case "presence.snapshot":
+      setPresenceSnapshot(m.boardId, m.users);
       break;
     default:
       break;
@@ -140,21 +161,25 @@ export function useRealtime(boardId?: string) {
   }, [queryClient]);
 
   useEffect(() => {
+    setBoardInvalidator((id) => {
+      queryClient.invalidateQueries({ queryKey: boardKey(id) });
+      queryClient.invalidateQueries({ queryKey: BOARDS_KEY });
+    });
+  }, [queryClient]);
+
+  useEffect(() => {
     clientId = clientId || `c-${Math.random().toString(36).slice(2, 10)}`;
-    desiredBoard = boardId ?? null;
     manualClose = false;
     connect();
-    if (boardId) {
-      send({ type: "subscribe", clientId, boardId });
-    }
+    if (!boardId) return;
+
+    desiredBoard = boardId;
+    send({ type: "subscribe", clientId, boardId });
     return () => {
-      if (boardId) send({ type: "unsubscribe", clientId, boardId });
+      if (desiredBoard === boardId) desiredBoard = null;
+      send({ type: "unsubscribe", clientId, boardId });
     };
   }, [boardId]);
-}
-
-export function announceTaskMove(boardId: string, taskId: number, toColumnId: string) {
-  send({ type: "task.moved", clientId, boardId, taskId, toColumnId });
 }
 
 export function closeRealtime() {

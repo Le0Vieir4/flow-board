@@ -1,19 +1,18 @@
-# Build outputs only (source is bind-mounted)
-dist
-.next
-.turbo
-
-# Don't copy host node_modules
-node_modules
-.pnpm-store
-
-# Git
 .git
 .gitignore
-
-# IDE
 .vscode
 .idea
-
-# OS
 .DS_Store
+.opencode
+
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+
+.env
+.env.*
+**/.env
+**/.env.*

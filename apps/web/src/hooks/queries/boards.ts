@@ -1,10 +1,41 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Board, Column, CreateTask, Task, UpdateBoard } from "@flow/shared";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import type { Board, CreateTask, TagType, Task, UpdateBoard } from "@flow/shared";
 import { trpcClient } from "@/lib/trpc/client";
 
 export const BOARDS_KEY = ["boards"];
 export function boardKey(id: string) {
   return ["board", id];
+}
+
+export type UpdateTaskPatch = {
+  title?: string;
+  description?: string | null;
+  tag?: TagType | null;
+  assignees?: string[];
+  dueDate?: string | null;
+  position?: number;
+};
+
+function invalidateBoard(qc: QueryClient, boardId: string) {
+  void qc.invalidateQueries({ queryKey: boardKey(boardId) });
+  void qc.invalidateQueries({ queryKey: BOARDS_KEY });
+}
+
+function patchBoardCaches(qc: QueryClient, boardId: string, update: (board: Board) => Board) {
+  qc.setQueryData<Board>(boardKey(boardId), (old) => (old ? update(old) : old));
+  qc.setQueryData<Board[]>(BOARDS_KEY, (old) =>
+    old?.map((board) => (board.id === boardId ? update(board) : board)),
+  );
+}
+
+function removeTaskFromBoard(board: Board, taskId: number): Board {
+  return {
+    ...board,
+    columns: board.columns.map((column) => ({
+      ...column,
+      tasks: column.tasks.filter((task) => task.id !== taskId),
+    })),
+  };
 }
 
 export function useBoards() {
@@ -35,10 +66,7 @@ export function useUpdateBoard(boardId: string) {
   return useMutation({
     mutationFn: (patch: UpdateBoard) =>
       trpcClient.boards.update.mutate({ id: boardId, ...patch }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: BOARDS_KEY });
-      qc.invalidateQueries({ queryKey: boardKey(boardId) });
-    },
+    onSuccess: () => invalidateBoard(qc, boardId),
   });
 }
 
@@ -46,7 +74,10 @@ export function useDeleteBoard() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => trpcClient.boards.remove.mutate({ id }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: BOARDS_KEY }),
+    onSuccess: (_data, boardId) => {
+      qc.removeQueries({ queryKey: boardKey(boardId) });
+      void qc.invalidateQueries({ queryKey: BOARDS_KEY });
+    },
   });
 }
 
@@ -65,78 +96,71 @@ export function useAddColumn(boardId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (name: string) => trpcClient.columns.create.mutate({ boardId, name }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: BOARDS_KEY });
-      qc.invalidateQueries({ queryKey: boardKey(boardId) });
-    },
+    onSuccess: () => invalidateBoard(qc, boardId),
   });
 }
 
-export function useUpdateColumn(columnId: string) {
+export function useUpdateColumn(boardId: string, columnId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (name: string) => trpcClient.columns.update.mutate({ id: columnId, name }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: BOARDS_KEY }),
+    onSuccess: () => invalidateBoard(qc, boardId),
   });
 }
 
-export function useDeleteColumn(columnId: string) {
+export function useDeleteColumn(boardId: string, columnId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => trpcClient.columns.remove.mutate({ id: columnId }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: BOARDS_KEY }),
+    onSuccess: () => invalidateBoard(qc, boardId),
   });
 }
 
-export function useAddTask(columnId: string) {
+export function useAddTask(boardId: string, columnId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: Omit<CreateTask, "columnId">) =>
       trpcClient.tasks.create.mutate({ columnId, ...input }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: BOARDS_KEY }),
+    onSuccess: () => invalidateBoard(qc, boardId),
   });
 }
 
-export function useUpdateTask(taskId: number) {
+export function useUpdateTask(boardId: string, taskId: number) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: Partial<Task>) => {
-      const rest: Record<string, unknown> = { ...input };
-      delete rest.id;
-      delete rest.comments;
-      return trpcClient.tasks.update.mutate({ id: taskId, ...rest });
-    },
+    mutationFn: (input: UpdateTaskPatch) => trpcClient.tasks.update.mutate({ id: taskId, ...input }),
     onMutate: async (input) => {
-      await qc.cancelQueries({ queryKey: BOARDS_KEY });
-      const previous = qc.getQueryData<Board[]>(BOARDS_KEY);
-      qc.setQueryData<Board[]>(BOARDS_KEY, (old) => {
-        if (!old) return old;
-        return old.map((b) =>
-          b.columns.flatMap((c: Column) => c.tasks).some((t: Task) => t.id === taskId)
-            ? {
-                ...b,
-                columns: b.columns.map((c: Column) => ({
-                  ...c,
-                  tasks: c.tasks.map((t: Task) => (t.id === taskId ? { ...t, ...input } : t)),
-                })),
-              }
-            : b
-        );
-      });
-      return { previous };
+      await Promise.all([
+        qc.cancelQueries({ queryKey: boardKey(boardId) }),
+        qc.cancelQueries({ queryKey: BOARDS_KEY }),
+      ]);
+      const previousBoard = qc.getQueryData<Board>(boardKey(boardId));
+      const previousBoards = qc.getQueryData<Board[]>(BOARDS_KEY);
+      patchBoardCaches(qc, boardId, (board) => ({
+        ...board,
+        columns: board.columns.map((column) => ({
+          ...column,
+          tasks: column.tasks.map((task) => (task.id === taskId ? { ...task, ...input } : task)),
+        })),
+      }));
+      return { previousBoard, previousBoards };
     },
     onError: (_err, _vars, context) => {
-      qc.setQueryData<Board[]>(BOARDS_KEY, context?.previous);
+      qc.setQueryData(boardKey(boardId), context?.previousBoard);
+      qc.setQueryData(BOARDS_KEY, context?.previousBoards);
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: BOARDS_KEY }),
+    onSuccess: () => invalidateBoard(qc, boardId),
   });
 }
 
-export function useDeleteTask() {
+export function useDeleteTask(boardId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => trpcClient.tasks.remove.mutate({ id }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: BOARDS_KEY }),
+    onSuccess: (_data, taskId) => {
+      patchBoardCaches(qc, boardId, (board) => removeTaskFromBoard(board, taskId));
+      invalidateBoard(qc, boardId);
+    },
   });
 }
 
@@ -146,37 +170,43 @@ export function useMoveTask() {
     mutationFn: (variables: { boardId: string; taskId: number; toColumnId: string }) =>
       trpcClient.tasks.move.mutate(variables),
     onMutate: async (variables) => {
-      await qc.cancelQueries({ queryKey: BOARDS_KEY });
-      const previous = qc.getQueryData<Board[]>(BOARDS_KEY);
-      qc.setQueryData<Board[]>(BOARDS_KEY, (old) => {
-        if (!old) return old;
-        return old.map((b) => {
-          if (b.id !== variables.boardId) return b;
-          let moved: Task | undefined;
-          const columns = b.columns.map((c: Column) => {
-            const found = c.tasks.find((t: Task) => t.id === variables.taskId);
-            if (found) {
-              moved = found;
-              return { ...c, tasks: c.tasks.filter((t: Task) => t.id !== variables.taskId) };
-            }
-            return c;
-          });
-          if (!moved) return { ...b, columns };
-          return {
-            ...b,
-            columns: columns.map((c: Column) =>
-              c.id === variables.toColumnId ? { ...c, tasks: [...c.tasks, moved as Task] } : c
-            ),
-          };
+      await Promise.all([
+        qc.cancelQueries({ queryKey: boardKey(variables.boardId) }),
+        qc.cancelQueries({ queryKey: BOARDS_KEY }),
+      ]);
+      const previousBoard = qc.getQueryData<Board>(boardKey(variables.boardId));
+      const previousBoards = qc.getQueryData<Board[]>(BOARDS_KEY);
+      patchBoardCaches(qc, variables.boardId, (board) => {
+        let moved: Task | undefined;
+        const columns = board.columns.map((column) => {
+          const found = column.tasks.find((task) => task.id === variables.taskId);
+          if (found) {
+            moved = found;
+            return {
+              ...column,
+              tasks: column.tasks.filter((task) => task.id !== variables.taskId),
+            };
+          }
+          return column;
         });
+        if (!moved) return board;
+        return {
+          ...board,
+          columns: columns.map((column) =>
+            column.id === variables.toColumnId
+              ? { ...column, tasks: [...column.tasks, moved as Task] }
+              : column,
+          ),
+        };
       });
-      return { previous };
+      return { previousBoard, previousBoards };
     },
-    onError: (_err, _vars, context) => {
-      qc.setQueryData<Board[]>(BOARDS_KEY, context?.previous);
+    onError: (_err, variables, context) => {
+      qc.setQueryData(boardKey(variables.boardId), context?.previousBoard);
+      qc.setQueryData(BOARDS_KEY, context?.previousBoards);
     },
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: BOARDS_KEY });
+    onSettled: (_data, _error, variables) => {
+      invalidateBoard(qc, variables.boardId);
     },
   });
 }
