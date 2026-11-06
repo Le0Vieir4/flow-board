@@ -2,6 +2,12 @@
 
 Phase 7 tracks what has been verified in `PROGRESS.md`. This runbook is the outstanding acceptance gate for a fresh-database deployment. Use an isolated staging host and disposable staging data; do not run the fresh-volume steps against production.
 
+## Local Docker rehearsal (2026-11-06)
+
+Docker Compose v5.5.1 / Engine 29.8.2 built all three images on a fresh, isolated `flowboard-phase7` volume using `.env.production.example` and an ephemeral JWT secret. The migration service exited 0; `drizzle.__drizzle_migrations` contained five records. Postgres became healthy, the API and web started, and `/`, `/login`, `/register` returned 200 while unauthenticated `/dashboard` returned 307. API registration, board/task/comment persistence, anonymous read-only share, guest write rejection, and two-client WebSocket presence plus board-change broadcast passed. After server/web restart, stored board/task/comment counts remained intact.
+
+Observed defect: an unrelated authenticated user's board read is denied, but `ForbiddenException` is serialized as HTTP 500 instead of 403. This needs correction in Phase 8. The local rehearsal did not use public TLS or a real email provider; the critical journey checklist below is still outstanding for external staging.
+
 ## Prerequisites
 
 - Docker with Compose available to the shell (`docker compose version`). Docker Desktop WSL integration must be enabled if running from WSL.

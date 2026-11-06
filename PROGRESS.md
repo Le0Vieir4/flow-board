@@ -80,11 +80,14 @@
 ## In Progress
 
 ### Phase 7: Reproducible Baseline & Staging Verification
-**Status:** Checks and local web smoke passed; fresh-database staging gate blocked by unavailable Docker/PostgreSQL in this WSL environment.
+**Status:** Local fresh-database Docker rehearsal passed; external HTTPS/email staging gate remains open.
 - Current working tree was clean before Phase 7; local `main` was six commits ahead of `origin/main`.
 - Verified on the current source: `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck`, `pnpm lint`, and `pnpm --filter @flow/server test` (4 files, 44 tests) pass. Turbo reused cached outputs for some package tasks; the web production build ran uncached.
 - Started the built web app on port 3100: `/`, `/login`, and `/register` returned HTTP 200; unauthenticated `/dashboard` returned HTTP 307.
-- Docker Desktop's WSL integration is unavailable and no local PostgreSQL binaries are installed. Fresh-volume migrations, API-backed flows, and full staging deployment were **not** verified in this phase.
+- Docker Compose v5.5.1 with Engine 29.8.2 built and started the isolated `flowboard-phase7` project from a fresh volume using `.env.production.example` and an ephemeral JWT secret. The migration job exited 0 and the database recorded five migrations (`0000`–`0004`); Postgres was healthy and both application containers stayed up.
+- Docker web routes `/`, `/login`, `/register` returned 200; unauthenticated `/dashboard` returned 307. API smoke: two accounts registered, owner created board/task/comment, a subsequent read confirmed persistence, a public share could be read anonymously, and an anonymous board mutation returned 401. An unrelated account was denied access, but the Nest `ForbiddenException` surfaced as HTTP **500 instead of 403**; correct error mapping is a Phase 8 defect.
+- Two authenticated WebSocket clients on one board received presence and `board.changed` events. After restarting server and web, the web returned 200 and database counts remained at two boards, two tasks, and two comments from the API smoke runs.
+- This was a local localhost rehearsal, **not** an external staging deployment: HTTPS/WSS, real email delivery and verification/reset links, browser multi-session behavior, task/comment realtime events, and staging backups were not exercised. The example email configuration can log links to container output; do not use it for real accounts.
 - `STAGING.md` records the deployment rehearsal, critical user journeys, and acceptance evidence needed to close this gate.
 
 ## Planned Phases
@@ -128,7 +131,8 @@
 - Run production: copy `.env.production.example` to `.env.production`, set secrets/URLs, then `docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build`
 
 ## Production Readiness Checklist
-- [ ] Fresh staging database migrations applied (`0000` through `0004`) and verified
+- [x] Fresh isolated Compose database migrations applied (`0000` through `0004`) and verified locally
+- [ ] Fresh HTTPS staging deployment and critical journeys verified
 - [ ] `RESEND_API_KEY` set in production environment
 - [ ] `JWT_SECRET` set to strong random value in production
 - [x] Phase 7 `pnpm build`, `pnpm typecheck`, and `pnpm lint` pass locally
