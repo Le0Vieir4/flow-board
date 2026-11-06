@@ -42,8 +42,6 @@
 - Lint: passes (0 errors)
 - Tests: 44 existing tests pass
 
-## In Progress
-
 ### Phase 4: Board Membership & Real User Profiles
 **Status:** Complete
 - Board members tRPC router + service (list/add/remove, owner-guarded)
@@ -56,9 +54,7 @@
 - Lint: passes (0 errors)
 - Tests: 44 existing tests pass
 
-## Remaining Phases
-
-### Phase 5: Password Reset, Email Verification & SMTP (Resend)
+### Phase 5: Password Reset, Email Verification & Email Delivery (Resend)
 **Status:** Complete
 - Added `resend` dependency, env vars: `RESEND_API_KEY`, `RESEND_FROM_EMAIL`
 - `verification_tokens` table + `email_verified` column on `users` (migration `0004_verification_tokens.sql`)
@@ -71,7 +67,7 @@
 - Lint: passes (0 errors)
 - Tests: 44/44 pass
 
-### Phase 6: Real-time Comments + Full Test Coverage
+### Phase 6: Real-time Comments + Test Infrastructure
 **Status:** Complete
 - WebSocket comment broadcast implemented in Phase 3 (comment.created handling)
 - Vitest test infrastructure configured (vitest.config.ts, setupFiles)
@@ -81,7 +77,32 @@
 - Lint: passes (0 errors)
 - Tests: 44/44 pass
 
-## Recent Changes (unreleased)
+## In Progress
+
+### Phase 7: Reproducible Baseline & Staging Verification
+**Status:** Checks and local web smoke passed; fresh-database staging gate blocked by unavailable Docker/PostgreSQL in this WSL environment.
+- Current working tree was clean before Phase 7; local `main` was six commits ahead of `origin/main`.
+- Verified on the current source: `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck`, `pnpm lint`, and `pnpm --filter @flow/server test` (4 files, 44 tests) pass. Turbo reused cached outputs for some package tasks; the web production build ran uncached.
+- Started the built web app on port 3100: `/`, `/login`, and `/register` returned HTTP 200; unauthenticated `/dashboard` returned HTTP 307.
+- Docker Desktop's WSL integration is unavailable and no local PostgreSQL binaries are installed. Fresh-volume migrations, API-backed flows, and full staging deployment were **not** verified in this phase.
+- `STAGING.md` records the deployment rehearsal, critical user journeys, and acceptance evidence needed to close this gate.
+
+## Planned Phases
+
+### Phase 8: Correctness & Security
+- Fix production email delivery/error handling and token-safe logging.
+- Test full auth lifecycle and authorization, including live WebSocket membership revocation.
+- Validate production cookie/origin behavior and protect public/auth endpoints against abuse.
+
+### Phase 9: End-to-End Product Validation
+- Automate board, invitation, task, comment, notification, share, and multi-client realtime journeys.
+- Verify responsive, keyboard, error-state, and representative-load behavior on staging.
+
+### Phase 10: Operations & Launch
+- Add CI release gates, health/monitoring, backups and restore drill, rollback, production TLS/secrets, and real privacy/terms pages.
+- Rehearse and deploy the chosen single-instance or multi-instance topology with post-deploy smoke checks.
+
+## Earlier Implementation Notes
 
 ### Auth, landing & tRPC transport polish
 - Server-side tRPC calls now use the standard HTTP endpoint (`/api/trpc/<procedure>`) instead of a JSON-RPC body, with `allowMethodOverride` enabled so POSTed queries are accepted
@@ -107,15 +128,15 @@
 - Run production: copy `.env.production.example` to `.env.production`, set secrets/URLs, then `docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build`
 
 ## Production Readiness Checklist
-- [ ] Database migrations applied (`0000` through `0004`)
+- [ ] Fresh staging database migrations applied (`0000` through `0004`) and verified
 - [ ] `RESEND_API_KEY` set in production environment
 - [ ] `JWT_SECRET` set to strong random value in production
-- [x] `pnpm build` passes for all packages
-- [x] `pnpm typecheck` passes for all packages
-- [x] `pnpm lint` passes with 0 errors
-- [x] `pnpm --filter @flow/server test` passes (44 tests)
+- [x] Phase 7 `pnpm build`, `pnpm typecheck`, and `pnpm lint` pass locally
+- [x] Phase 7 `pnpm --filter @flow/server test` passes (44 tests)
+- [x] Built web serves `/`, `/login`, `/register`; `/dashboard` redirects unauthenticated requests
 - [ ] Auth e2e: register → verify email → login → password reset
 - [ ] WebSocket presence + comments working in multi-client scenario
+- [ ] Staging rehearsal, restore and rollback procedures, and production release checks complete
 
 ## Key Files Modified (Phase 3)
 - `apps/server/src/db/migrations/0003_task_checklists.sql` (new)

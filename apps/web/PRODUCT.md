@@ -35,12 +35,12 @@ Confirmed:
 - Auth via email/password, Google OAuth, GitHub OAuth
 - PostgreSQL persistence via Drizzle ORM
 - Dark mode as the default and only theme
-- Realtime transport: WebSocket relay service in `apps/server` (port 4000); the shared `api.ts` message contract (`ClientMessage` / `ServerMessage`) is the future tRPC seam. UI-first phase uses the relay against mock data; board state is client-side in-memory until persistence lands
+- Realtime transport: authenticated WebSocket service in `apps/server` (`/ws`, API port 8000) with board subscriptions and presence; persistent board state is stored in PostgreSQL and accessed through tRPC (`/api/trpc`). The current realtime hub is process-local.
 
 Undecided (open for future decisions):
-- Whether list/calendar views will ship in v1
+- Whether the implemented list/calendar views will be included in the v1 launch scope
 - Mobile app or responsive web only
-- Public/shared board access model
+- Whether the implemented token-based public read-only share model needs additional controls for v1
 - Automation and workflow rules
 - API for integrations
 - Self-hosted vs SaaS deployment model (codebase is structurable for either)
@@ -59,8 +59,8 @@ Undecided (open for future decisions):
 - `apps/web/src/app/globals.css` — design token definitions (dark theme, typography, radii)
 - Product copy from landing page: "Organize work. Ship products faster." / "FlowBoard combines project management, real-time collaboration and smart automation into a beautiful Kanban platform for modern teams."
 - Board names in reference: "Product Launch v2", "Engineering Backlog", "Marketing Campaigns", "Mobile App Redesign"
-- Dashboard surfaces (built, post-login): boards home status wall + live board view at `/boards`; `apps/web/src/components/dashboard/`
-- No real user data, testimonials, case studies, or production assets exist — the project is pre-alpha
+- Dashboard surfaces (built, post-login): boards home and board/list/calendar views under `/dashboard`; `apps/web/src/components/dashboard/`
+- No real user data, testimonials, case studies, or production assets exist — the project is pre-production; staging verification is pending.
 
 ## Product Principles
 
