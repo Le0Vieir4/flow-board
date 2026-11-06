@@ -22,6 +22,7 @@ const mockValues = vi.hoisted(() => vi.fn());
 const mockSet = vi.hoisted(() => vi.fn().mockReturnValue({ where: mockWhere }));
 const mockUpdate = vi.hoisted(() => vi.fn().mockReturnValue({ set: mockSet, where: mockWhere }));
 const mockInsert = vi.hoisted(() => vi.fn().mockReturnValue({ values: mockValues, returning: mockReturning }));
+const mockDelete = vi.hoisted(() => vi.fn().mockReturnValue({ where: mockWhere }));
 
 const mockSend = vi.hoisted(() => vi.fn().mockResolvedValue({}));
 
@@ -35,6 +36,7 @@ vi.mock("../db", () => ({
     set: mockSet,
     update: mockUpdate,
     insert: mockInsert,
+    delete: mockDelete,
   },
 }));
 
@@ -135,6 +137,17 @@ describe("AuthService", () => {
         expect.objectContaining({ username: "customuser" })
       );
       expect(result).toEqual(createdUser);
+    });
+
+    it("removes a newly created account when verification delivery fails", async () => {
+      const createdUser = { id: "user-123", email: "new@example.com" };
+      mockUsersService.create = vi.fn().mockResolvedValue(createdUser as any);
+      mockSend.mockRejectedValueOnce(new Error("delivery failed"));
+
+      await expect(service.register({ email: createdUser.email, password: "Password123!", name: "New User", username: "newuser" }))
+        .rejects.toThrow("delivery failed");
+      expect(mockDelete).toHaveBeenCalledWith(users);
+      expect(mockWhere).toHaveBeenCalled();
     });
   });
 

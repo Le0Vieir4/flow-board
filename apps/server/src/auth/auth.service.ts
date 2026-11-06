@@ -27,8 +27,14 @@ export class AuthService {
     const dto = CreateUser.parse({ ...input, username });
     const user = await this.usersService.create(dto);
 
-    // Send email verification
-    await this.sendEmailVerification(user.id, user.email);
+    try {
+      await this.sendEmailVerification(user.id, user.email);
+    } catch (error) {
+      // A failed first delivery must not leave a newly registered account
+      // that conflicts with the user's next attempt to sign up.
+      await db.delete(users).where(eq(users.id, user.id));
+      throw error;
+    }
 
     return user;
   }
