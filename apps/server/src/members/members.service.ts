@@ -69,6 +69,8 @@ export class MembersService {
       .delete(boardMembers)
       .where(and(eq(boardMembers.boardId, boardId), eq(boardMembers.userId, targetUserId)));
 
+    realtimeHub.revokeBoardUser(boardId, targetUserId);
+
     realtimeHub.publishToBoard(boardId, {
       type: "board.changed",
       boardId,

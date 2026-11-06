@@ -41,6 +41,7 @@ services:
       PORT: 8000
       DATABASE_URL: ${DATABASE_URL:-postgres://postgres:postgres@postgres:5432/flowboard}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env.production}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
       WEB_URL: ${WEB_URL:-http://localhost:3000}
       AUTH_REDIRECT_URL: ${AUTH_REDIRECT_URL:-http://localhost:3000/dashboard}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

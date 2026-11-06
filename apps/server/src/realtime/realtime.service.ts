@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy } from "@nestjs/common";
+import { HttpException, Injectable, Logger, OnModuleDestroy } from "@nestjs/common";
 import { WebSocketServer } from "ws";
 import type { Server as HttpServer } from "http";
 import type { IncomingMessage } from "http";
@@ -10,6 +10,7 @@ import { realtimeHub, type RealtimePublisher } from "./hub";
 
 interface ClientSession {
   userId: string;
+  accessToken: string;
   boardId?: string;
 }
 
@@ -48,6 +49,11 @@ export class RealtimeService implements OnModuleDestroy, RealtimePublisher {
     this.heartbeatInterval = setInterval(() => {
       if (!this.wss) return;
       this.wss.clients.forEach((ws) => {
+        const session = this.clients.get(ws);
+        if (session && !verifyAccessToken(session.accessToken)) {
+          ws.close(4001, "Session expired");
+          return;
+        }
         if (!(ws as unknown as { isAlive?: boolean }).isAlive) {
           return ws.terminate();
         }
@@ -89,6 +95,16 @@ export class RealtimeService implements OnModuleDestroy, RealtimePublisher {
     }
   }
 
+  revokeBoardUser(boardId: string, userId: string): void {
+    for (const ws of this.boardClients.get(boardId) ?? []) {
+      const session = this.clients.get(ws);
+      if (session?.userId === userId) {
+        this.leaveBoard(ws, session, boardId);
+        ws.close(4003, "Board access revoked");
+      }
+    }
+  }
+
   private onConnection(ws: WebSocket, req: IncomingMessage): void {
     (ws as unknown as { isAlive?: boolean }).isAlive = true;
     ws.on("pong", () => {
@@ -104,14 +120,14 @@ export class RealtimeService implements OnModuleDestroy, RealtimePublisher {
     }
 
     const origin = req.headers.origin;
-    const allowedOrigin = process.env.WEB_URL ?? "http://localhost:3000";
-    if (origin && origin !== allowedOrigin) {
+    const allowedOrigin = new URL(process.env.WEB_URL ?? "http://localhost:3000").origin;
+    if ((process.env.NODE_ENV === "production" && !origin) || (origin && origin !== allowedOrigin)) {
       this.logger.warn(`WebSocket connection rejected: origin ${origin}`);
       ws.close(4003, "Origin not allowed");
       return;
     }
 
-    this.clients.set(ws, { userId: user.id });
+    this.clients.set(ws, { userId: user.id, accessToken: token! });
     this.addUserClient(user.id, ws);
 
     this.logger.log(`WebSocket client connected: user=${user.id}`);
@@ -144,9 +160,12 @@ export class RealtimeService implements OnModuleDestroy, RealtimePublisher {
         this.handleUnsubscribe(ws, session, message.boardId);
       }
     } catch (err) {
-      this.logger.error(`WebSocket message error (${message.type}):`, err);
+      if (!(err instanceof HttpException && (err.getStatus() === 403 || err.getStatus() === 404))) {
+        this.logger.error(`WebSocket message error (${message.type}):`, err);
+      }
       try {
-        ws.close(4000, "Message handling failed");
+        ws.close(err instanceof HttpException && (err.getStatus() === 403 || err.getStatus() === 404)
+          ? 4003 : 4000, "Subscription denied");
       } catch {
         /* ignore */
       }

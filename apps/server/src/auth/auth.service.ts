@@ -1,6 +1,6 @@
 import { Injectable, UnauthorizedException, NotFoundException, ConflictException } from "@nestjs/common";
 import * as bcrypt from "bcryptjs";
-import { eq, and } from "drizzle-orm";
+import { eq, and, gt, isNull } from "drizzle-orm";
 import { CreateUser, type LoginRequest, type RegisterRequest, type User } from "@flow/shared";
 import { db } from "../db";
 import { refreshTokens, users, verificationTokens } from "../db/schema";
@@ -35,7 +35,7 @@ export class AuthService {
 
   async login(input: LoginRequest): Promise<User> {
     const row = await this.usersService.findRowByEmail(input.email);
-    if (!row?.passwordHash || !(await bcrypt.compare(input.password, row.passwordHash))) {
+    if (!row?.isActive || !row.passwordHash || !(await bcrypt.compare(input.password, row.passwordHash))) {
       throw new UnauthorizedException("Email or password is wrong. Try again.");
     }
     return toUser(row);
@@ -62,7 +62,15 @@ export class AuthService {
     }
     const [row] = await db.select().from(users).where(eq(users.id, stored.userId));
     if (!row || !row.isActive) throw new UnauthorizedException();
-    await db.update(refreshTokens).set({ revokedAt: new Date() } as Partial<typeof refreshTokens.$inferInsert>).where(eq(refreshTokens.id, stored.id));
+    const [revoked] = await db.update(refreshTokens)
+      .set({ revokedAt: new Date() } as Partial<typeof refreshTokens.$inferInsert>)
+      .where(and(
+        eq(refreshTokens.id, stored.id),
+        isNull(refreshTokens.revokedAt),
+        gt(refreshTokens.expiresAt, new Date()),
+      ))
+      .returning({ id: refreshTokens.id });
+    if (!revoked) throw new UnauthorizedException("Session expired — log in again");
     return { user: toUser(row), tokens: await this.issueTokens({ id: row.id, role: row.role }) };
   }
 
@@ -89,20 +97,20 @@ export class AuthService {
         and(
           eq(verificationTokens.userId, userId),
           eq(verificationTokens.type, "email_verification"),
+          isNull(verificationTokens.usedAt),
+          gt(verificationTokens.expiresAt, new Date()),
         ),
       );
 
-    if (existing && existing.expiresAt.getTime() > Date.now()) {
-      return; // valid token already exists
+    const token = existing?.token ?? newRefreshToken();
+    if (!existing) {
+      await db.insert(verificationTokens).values({
+        userId,
+        token,
+        type: "email_verification",
+        expiresAt: new Date(Date.now() + VERIFICATION_TTL_MS),
+      } as typeof verificationTokens.$inferInsert);
     }
-
-    const token = newRefreshToken();
-    await db.insert(verificationTokens).values({
-      userId,
-      token,
-      type: "email_verification",
-      expiresAt: new Date(Date.now() + VERIFICATION_TTL_MS),
-    } as typeof verificationTokens.$inferInsert);
 
     const verifyUrl = `${process.env.WEB_URL ?? "http://localhost:3000"}/verify-email?token=${token}`;
     await this.emailService.send({
@@ -127,8 +135,18 @@ export class AuthService {
     const [user] = await db.select().from(users).where(eq(users.id, stored.userId));
     if (!user) throw new NotFoundException("User not found");
 
-    await db.update(verificationTokens).set({ usedAt: new Date() }).where(eq(verificationTokens.id, stored.id));
-    await db.update(users).set({ emailVerified: true }).where(eq(users.id, stored.userId));
+    await db.transaction(async (tx) => {
+      const [claimed] = await tx.update(verificationTokens)
+        .set({ usedAt: new Date() })
+        .where(and(
+          eq(verificationTokens.id, stored.id),
+          isNull(verificationTokens.usedAt),
+          gt(verificationTokens.expiresAt, new Date()),
+        ))
+        .returning({ id: verificationTokens.id });
+      if (!claimed) throw new ConflictException("Verification token already used or expired");
+      await tx.update(users).set({ emailVerified: true }).where(eq(users.id, stored.userId));
+    });
   }
 
   async resendEmailVerification(email: string): Promise<void> {
@@ -153,20 +171,20 @@ export class AuthService {
         and(
           eq(verificationTokens.userId, user.id),
           eq(verificationTokens.type, "password_reset"),
+          isNull(verificationTokens.usedAt),
+          gt(verificationTokens.expiresAt, new Date()),
         ),
       );
 
-    if (existing && existing.expiresAt.getTime() > Date.now()) {
-      return;
+    const token = existing?.token ?? newRefreshToken();
+    if (!existing) {
+      await db.insert(verificationTokens).values({
+        userId: user.id,
+        token,
+        type: "password_reset",
+        expiresAt: new Date(Date.now() + VERIFICATION_TTL_MS),
+      } as typeof verificationTokens.$inferInsert);
     }
-
-    const token = newRefreshToken();
-    await db.insert(verificationTokens).values({
-      userId: user.id,
-      token,
-      type: "password_reset",
-      expiresAt: new Date(Date.now() + VERIFICATION_TTL_MS),
-    } as typeof verificationTokens.$inferInsert);
 
     const resetUrl = `${process.env.WEB_URL ?? "http://localhost:3000"}/reset-password/${token}`;
     await this.emailService.send({
@@ -193,14 +211,21 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(password, 10);
 
-    await db.update(verificationTokens).set({ usedAt: new Date() }).where(eq(verificationTokens.id, stored.id));
-    await db.update(users).set({ passwordHash }).where(eq(users.id, stored.userId));
-
-    // Revoke all existing refresh tokens
-    await db
-      .update(refreshTokens)
-      .set({ revokedAt: new Date() } as Partial<typeof refreshTokens.$inferInsert>)
-      .where(eq(refreshTokens.userId, stored.userId));
+    await db.transaction(async (tx) => {
+      const [claimed] = await tx.update(verificationTokens)
+        .set({ usedAt: new Date() })
+        .where(and(
+          eq(verificationTokens.id, stored.id),
+          isNull(verificationTokens.usedAt),
+          gt(verificationTokens.expiresAt, new Date()),
+        ))
+        .returning({ id: verificationTokens.id });
+      if (!claimed) throw new ConflictException("Reset token already used or expired");
+      await tx.update(users).set({ passwordHash }).where(eq(users.id, stored.userId));
+      await tx.update(refreshTokens)
+        .set({ revokedAt: new Date() } as Partial<typeof refreshTokens.$inferInsert>)
+        .where(eq(refreshTokens.userId, stored.userId));
+    });
   }
 
   async changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {

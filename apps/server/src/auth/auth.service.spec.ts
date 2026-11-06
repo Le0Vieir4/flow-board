@@ -138,6 +138,30 @@ describe("AuthService", () => {
     });
   });
 
+  describe("verification delivery", () => {
+    it("resends an unexpired verification token when the first delivery failed", async () => {
+      const token = "existing-token";
+      mockSelect.mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([{ token, usedAt: null, expiresAt: new Date(Date.now() + 60_000) }]),
+        }),
+      });
+
+      await service.sendEmailVerification("user-123", "test@example.com");
+
+      expect(mockInsert).not.toHaveBeenCalled();
+      expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({
+        text: expect.stringContaining(`token=${token}`),
+      }));
+    });
+
+    it("surfaces an email delivery failure instead of reporting success", async () => {
+      mockSend.mockRejectedValueOnce(new Error("delivery unavailable"));
+      await expect(service.sendEmailVerification("user-123", "test@example.com"))
+        .rejects.toThrow("delivery unavailable");
+    });
+  });
+
   describe("login", () => {
     it("returns user when credentials are valid", async () => {
       const input = { email: "test@example.com", password: "Password123!" };
@@ -198,6 +222,13 @@ describe("AuthService", () => {
       await expect(service.login({ email: "test@example.com", password: "Password123!" })).rejects.toThrow(
         new UnauthorizedException("Email or password is wrong. Try again.")
       );
+    });
+
+    it("does not issue a session to an inactive user", async () => {
+      mockUsersService.findRowByEmail = vi.fn().mockResolvedValue({ isActive: false, passwordHash: "hashed-password" });
+      await expect(service.login({ email: "test@example.com", password: "Password123!" }))
+        .rejects.toThrow(UnauthorizedException);
+      expect(mockCompare).not.toHaveBeenCalled();
     });
   });
 
@@ -264,6 +295,7 @@ describe("AuthService", () => {
           where: vi.fn().mockResolvedValue([userRow]),
         }),
       });
+      mockWhere.mockReturnValueOnce({ returning: vi.fn().mockResolvedValue([{ id: storedToken.id }]) });
 
       const result = await service.refresh(token);
 
